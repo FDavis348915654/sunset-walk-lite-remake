@@ -22,6 +22,7 @@
 ├── README.md           ← 玩法 / 操作 / 技术要点 / 协议
 ├── AGENTS.md           ← 本文件（开发记录）
 ├── CHANGELOG.md        ← 版本变更记录
+├── LICENSE             ← MIT 开源协议（Copyright (c) 2026 Davis）
 ├── .gitignore          ← 忽略自测产物 .shots/、tools/extracted.js、本地工具链数据等
 ├── docs/screenshots/   ← README 用截图（由 tools 无头截取）
 ├── tools/              ← 无头 Chrome 自测脚本（harness + 回归用例；运行时输出到 .shots/）

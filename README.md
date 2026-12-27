@@ -140,7 +140,7 @@ node server.js            # 或 npm start
 ├── index.html          ← 全部游戏代码（单文件，改代码只改它）
 ├── server.js           ← 静态服务 + 同源 WebSocket 房间广播（零依赖）
 ├── package.json
-├── README.md / AGENTS.md / CHANGELOG.md
+├── README.md / AGENTS.md / CHANGELOG.md / LICENSE（MIT）
 ├── docs/screenshots/   ← README 截图（无头截取）
 └── tools/              ← 无头 Chrome 自测脚本（harness + t14~t37；输出到 .shots/）
 ```
@@ -160,3 +160,10 @@ node tools/t36_auto_dir.mjs                                 # 自动走方向专
 ```
 
 自测截图输出到 `.shots/`（已 gitignore）；全部脚本说明见 [AGENTS.md §5](AGENTS.md)。
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Davis
+

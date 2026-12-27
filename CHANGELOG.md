@@ -3,6 +3,11 @@
 > 详细开发记录、架构、源码速查与踩坑见 [AGENTS.md](AGENTS.md)。
 > 每次改代码后同步三处版本号：`index.html` 的 `const VER`、`#ver`、`#veilVer`，以及 `package.json` 的 `version`。
 
+## 仓库整理（2026-12-27）
+
+- 整理工程目录准备开源：加入 `.gitignore`、`tools/` 自测脚本、`README` 工程结构与开发自测章节、`CHANGELOG.md`；补充前作 [sunset-walk-lite](https://github.com/FDavis348915654/sunset-walk-lite) 仓库链接。
+- 添加 **MIT License**（`LICENSE`，Copyright (c) 2026 Davis），与 `package.json` 的 `"license": "MIT"` 对齐。
+
 ## v2.0.3（2026-12-27）
 
 - **路灯夜景光晕改回暖黄**：GL 加色光晕 `glowAt` 顶点色由误写的 `(.95,.58,.9)`（品红/紫）改为 `(1,.8,.42)` 暖黄；2D 回退 `drawLamp` 本就是暖黄。
