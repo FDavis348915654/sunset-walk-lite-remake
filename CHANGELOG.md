@@ -3,6 +3,13 @@
 > 详细开发记录、架构、源码速查与踩坑见 [AGENTS.md](AGENTS.md)。
 > 每次改代码后同步三处版本号：`index.html` 的 `const VER`、`#ver`、`#veilVer`，以及 `package.json` 的 `version`。
 
+## v2.0.4（2026-12-27）
+
+- **太阳东升西落**：新增 `sunAz(t)` / `angDiff()`。方位角随时刻扫过半圆——日出在东方（`SUN_AZ-π`，面向日落方向走时在身后），正午在左侧（南），日落在西方（`SUN_AZ`，保持原日落位置）；夜间沿下半弧从西转回东，t 在 .70 / .08 / 0→1 处连续。`__walk()` 增加 `sunAz` 字段。
+- 树影 / 松树影 / 长椅影子 / 人物影子的 `sunSide` 和水面金色波光的 `dSun` 全部改用 `sunAz(clock)`（早晚影子方向相反）。
+- 太阳 / 云 / 月亮 / 星星的方位差改用 `angDiff()` 归一化（修复 `cam.yaw` 累加转满一圈后这些天体可能消失的问题）。
+- 新增回归脚本 `tools/t38_sun_arc.mjs`。
+
 ## 仓库整理（2026-12-27）
 
 - 整理工程目录准备开源：加入 `.gitignore`、`tools/` 自测脚本、`README` 工程结构与开发自测章节、`CHANGELOG.md`；补充前作 [sunset-walk-lite](https://github.com/FDavis348915654/sunset-walk-lite) 仓库链接。

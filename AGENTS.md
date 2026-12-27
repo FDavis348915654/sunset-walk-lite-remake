@@ -1,11 +1,11 @@
 # 开发记录 / AI 协作说明（走到日落 · 重制版 · sunset-walk-lite-remake）
 
 > 给下一个接手的人或 AI：先读 `README.md`，再读本文件。本文件是工程的**开发记录**：结构、约定、源码速查、踩过的坑、自测方法、已知限制与版本历史。
-> 记录重制版（v2.0.3）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+> 记录重制版（v2.0.4）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 0. 现状
 
-- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.3**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
+- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.4**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15；v2.0.4 太阳东升西落、方位角随时刻变化，§4.16）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
 - 前作（作者自己的旧作）：[sunset-walk-lite](https://github.com/FDavis348915654/sunset-walk-lite)（v1.6.3）—— 同主题（第一人称林间散步到日落）、同技术路线（Canvas 2D 背景 + 自研 WebGL 深度层）重制，代码全部重写并有画面/玩法/联机升级。
 - 直接双击 `index.html` 为单机模式；`node server.js` 后访问 `http://127.0.0.1:3000` 可联机。
 - 线上演示（作者部署的 WorkBuddy Node 托管实例）：https://sunset-walk-remake.app.workbuddy.host/?sharecode=WHZOP6YKOI
@@ -31,7 +31,7 @@
 
 ## 2. 约定
 
-- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.3"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
+- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.4"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
 - 单文件、零外部素材、零构建；不要引入第三方库或外链资源（联机只走同源 WebSocket）。唯一例外：`index.html` `<head>` 里那一行异步访问统计脚本（`@tencent-ai/workbuddy-analytics`，上线统计用，勿删勿改；在自己环境不需要可删，不影响功能）。
 - 代码风格：ES2015+（const/let/箭头/模板字符串/Map/Set/Path2D），无框架无 TS；尽量扁平控制流；`node --check` 必须过。
 - 回复用中文；改完跑一次自测（见 §5）。
@@ -44,7 +44,7 @@
 |---|---|
 | 基础 | `clamp/lerp/mix/rgb/ell/rr/resize`、`FOG_T/SPRITE_MODE/fc()` |
 | 地形与水 | `pathX / creekX / creekSurf / riverX / riverHalf / riverSurf / hillsH / groundH / inWater`；`getChunk2 / roadObjsFor` |
-| 天空与时间 | `SKY_K / skyAt / shade / fogCol / phaseName / lampLevel / sunElev`；`drawSky / drawSun / drawClouds / drawMountains / drawBirds / drawGround / drawFog` |
+| 天空与时间 | `SKY_K / skyAt / shade / fogCol / phaseName / lampLevel / sunElev / sunAz / angDiff`；`drawSky / drawSun / drawClouds / drawMountains / drawBirds / drawGround / drawFog` |
 | 投影/轮廓 | `proj / projElev / projRaw / clipRoadQuad / computeSil / terrainOcc / terrainClipPath / skyClipPath` |
 | 精灵烘焙（2D 绘制函数） | `drawTree / drawPine / drawTuft / drawFlower / drawBush / drawRock / drawSapling / drawReed / drawFern / drawMush / drawSign / drawLamp / drawPick / drawPeer / drawPeerSit / drawBfly / drawLeaf` |
 | 长椅低模 | `BENCH_BOXES / BENCH_FACES / benchFacePoly / benchGL / drawBench2D` |
@@ -71,6 +71,7 @@
 13. **精灵内坐标一律以脚底 `y` 为基准**：`drawPeerSit` 里 `SEAT=14*k` 只是"椅面高度"这个**相对量**，腿/躯干/头所有 Y 坐标必须写成 `y-SEAT±…`。v2.0.0 曾把腿的三段 Y 直接写成 `SEAT-3.4*k / SEAT+2.6*k / 4.6*k`（当成画布绝对 y），结果坐姿的小腿+靴子被画到精灵顶部（头顶上方），联机小人坐下像"脚举到头顶"。同类绘制函数（`drawPeer/drawPeerSit/…`）新增部件时务必核对"相对量 vs 绝对坐标"，并实测 `__peerMove(id,x,z,yaw,1)` 的坐姿截图（`tools/t35_sitfix.mjs`）。
 14. **自动走方向跟随朝向**：v2.0.0 的自动走固定取前方 140 单位的 `pathX(cam.z+140)`，永远朝 +z（日落方向），背对太阳启动时会被硬拽着转向。v2.0.2 改为 `autoSign`（+1 朝日落 / -1 回程）：启动时 `autoWalkDir()` 用视线在道路切线上的投影（`autoWalkDot()`，阈值 ±.12，横向时按前后分量兜底）判定；行进中保持在 `viewLookT<=0`（视角回正阶段）且投影与当前方向反向 >.35 时才翻转，避免边走边转头看风景时乱掉头。改这块后跑 `tools/t36_auto_dir.mjs`。
 15. **路灯加色光晕是紫色**：GL 里路灯的加色光晕调用 `glowAt(hx,hy,R0,p.f,1,.8,.42,ga)` 顶点色即光源颜色（加色 pass `blendFunc(ONE,ONE)`、`u_shade=1`、`u_fog=0`）；v2.0.0 曾写成 `.95,.58,.9`（高红高蓝低绿 = 品红/紫），夜景路灯晕成紫色大圆。暖黄取 (1,.82,.44) 附近；2D 回退的 `drawLamp` 渐变 `rgba(255,224,150)` 才是参照。改完用 `tools/t37_lamp_color.mjs` 拍夜景确认。
+16. **太阳方位角不是常量**：v2.0.3 及以前太阳只用固定的 `SUN_AZ=.12` 定位，导致日出和日落都在同一个位置。v2.0.4 起用 `sunAz(clock)`：.08→.70 方位从 `SUN_AZ-π`（东，面向日落方向走时在身后）线性扫到 `SUN_AZ`（西），夜间沿下半弧转回来；所有影子 `sunSide` 与水面波光 `dSun` 都用 `sunAz(clock)`，新增天体/光照方向时别再直接引用 `SUN_AZ`。方位差统一用 `angDiff()` 归一化（`cam.yaw` 不取模）。改完跑 `tools/t38_sun_arc.mjs`。
 
 ## 5. 测试与验证
 
@@ -92,6 +93,7 @@ node tools/t22.mjs        # 溪边水面 / 波光截图
 node tools/t35_sitfix.mjs # 联机坐姿截图（假玩家坐长椅）
 node tools/t36_auto_dir.mjs  # 自动走方向：面向 +z 前进 / 面向 -z 回程 / 转镜头掉头 / 横向不掉头
 node tools/t37_lamp_color.mjs # 夜景路灯暖黄光晕截图
+node tools/t38_sun_arc.mjs    # 太阳轨迹：日出/正午/日落方位、朝东看日出/朝西看日落截图
 ```
 
 - `tools/harness.mjs`：起 `server.js`（端口自选）+ 启动无头 Chrome/Edge（`--use-angle=swiftshader --enable-unsafe-swiftshader`）→ CDP 封装（`navigate / evalJS / shot / send`）；截图写到仓库根的 `.shots/`（已 gitignore），浏览器临时 profile 放系统临时目录。`crop.mjs`（裁剪放大某张图，`node tools/crop.mjs <png> x y w h scale outName`）、`png.cjs`（读 PNG 采样颜色）是截图辅助小工具。SwiftShader 下帧率低但功能完整。
@@ -103,8 +105,9 @@ node tools/t37_lamp_color.mjs # 夜景路灯暖黄光晕截图
 - 树木没有风摆动画（只有草簇/芦苇/树冠的轻微 sin 摆动，来自每帧重绘 sprite 烘焙时 anim=0，所以 GL 里树是静态的；草簇也是静态精灵）。若要做风摆，可在顶点属性里加 sway 或在烘焙时出 2 帧。
 - 俯视每帧对可见区块做约十几次 `fill(Path2D)`：SwiftShader 下可接受，真机更轻；若需要可参考旧作改成瓦片位图缓存。
 - 中文字体名字牌用系统字体（emoji 依赖系统 emoji 字体，沙箱无 emoji 会显示 tofu）。
+- 天体视运动是简化模型：太阳按东升西落扫半圈；月亮方位固定 `MOON_AZ`、星空不随夜转动。
 - 联机依赖 `server.js` 的 Node 进程（内存态房间，重启即清空；单房间 60 人上限）；纯静态托管（GitHub Pages 等）只能单机散步。作者线上实例地址见 §0（WorkBuddy 托管，非 GitHub Pages）。
 
 ## 7. 版本记录
 
-版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。
+版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕 → v2.0.4 太阳东升西落）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。
