@@ -6,7 +6,7 @@ const W = async () => JSON.parse(await b.evalJS("JSON.stringify(window.__walk())
 const tapKey = async (k, code, vk) => { await b.send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk }); await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk }); await sleep(260); };
 try {
   // ——— 1. 真实「出发」流程（点按钮）———
-  await b.navigate(`http://127.0.0.1:3170/?t=0.47`);
+  await b.navigate(`http://127.0.0.1:3170/?t=0.47&rs=1`);
   await sleep(1500);
   await b.shot("final_01_veil");
   await b.evalJS("document.getElementById('nameIn').value='阿远';document.getElementById('bStart').click()");

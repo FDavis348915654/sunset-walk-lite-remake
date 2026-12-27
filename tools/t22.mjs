@@ -7,7 +7,7 @@ const drag = async (x0, y0, x1, y1, steps = 6) => {
   await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x1, y: y1, button: "left", buttons: 0, clickCount: 1 });
 };
 try {
-  await b.navigate(`http://127.0.0.1:${PORT}/?auto=1&z=58&x=0&yaw=0&t=0.64`);
+  await b.navigate(`http://127.0.0.1:${PORT}/?auto=1&z=58&x=0&yaw=0&t=0.64&rs=1`);
   await sleep(2300);
   await b.evalJS("window.__walkPlace(48, 58, -1.25)");   // 路中心偏左，斜向看溪边
   await sleep(200);

@@ -6,7 +6,7 @@ const W = async () => JSON.parse(await b.evalJS("JSON.stringify(window.__walk())
 const setT = async t => { await b.evalJS(`window.__walkAt(${t})`); await sleep(350); };
 const face = async (z, yaw) => { await b.evalJS(`window.__walkTp(${z}, ${yaw}, 0)`); await sleep(250); };
 try {
-  await b.navigate(`http://127.0.0.1:${PORT}/?auto=1&z=120&x=0&yaw=0&t=0.45`);
+  await b.navigate(`http://127.0.0.1:${PORT}/?auto=1&z=120&x=0&yaw=0&t=0.45&rs=1`);
   await sleep(1600);
   const rows = [];
   for (const t of [0.06, 0.08, 0.20, 0.39, 0.55, 0.66, 0.70, 0.72, 0.88, 0.99, 0.0]) {

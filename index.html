@@ -174,7 +174,7 @@
 <canvas id="game"></canvas>
 <canvas id="gl"></canvas>
 <div id="vig"></div>
-<div id="ver">v2.0.4</div>
+<div id="ver">v2.0.7</div>
 
 <div class="ui glass" id="hud">
   <div><b id="sDist">0 m</b><span>里程</span></div>
@@ -216,7 +216,7 @@
   <div class="card">
     <h1>走到日落</h1>
     <div class="sub">A FIRST-PERSON WALK · REMAKE</div>
-    <div class="badge">重制版 <span id="veilVer">v2.0.4</span></div>
+    <div class="badge">重制版 <span id="veilVer">v2.0.7</span></div>
     <p>一条林间小路，一直通到太阳落下去的地方。</p>
     <p>没有任务，没有终点，天会自己慢慢黑下来，再慢慢亮起来。<br>走累了，就找张长椅坐一会儿。</p>
     <div class="keys">
@@ -250,9 +250,9 @@
 
 /* ================= 1. 基础工具 ================= */
 const $=id=>document.getElementById(id);
-const VER="v2.0.4";                       // 版本号：改代码就 +0.0.1（#ver、#veilVer、这里三处同步）
+const VER="v2.0.7";                       // 版本号：改代码就 +0.0.1（#ver、#veilVer、这里三处同步）
 const cv=$("game");let ctx=cv.getContext("2d");
-let vw=innerWidth,vh=innerHeight,dpr=1,dprCap=2,focal=800,horizon=0;
+let vw=innerWidth,vh=innerHeight,dpr=1,dprCap=2,focal=800,horizon=0,renderScale=1;
 const TOUCH=matchMedia("(pointer:coarse)").matches||("ontouchstart" in window);
 if(TOUCH){document.body.classList.add("touch");dprCap=1.5;}
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,TAU=Math.PI*2;
@@ -264,7 +264,7 @@ function rgb(c,a){return a===undefined?"rgb("+Math.round(c[0])+","+Math.round(c[
 function ell(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,TAU);ctx.fill();}
 function rr(x,y,w,h,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
 function resize(){
-  vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,dprCap);
+  vw=innerWidth;vh=innerHeight;dpr=Math.min(devicePixelRatio||1,dprCap)*renderScale;
   cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr);
   cv.style.width=vw+"px";cv.style.height=vh+"px";ctx.setTransform(dpr,0,0,dpr,0,0);
   // 视场角：竖屏保持宽广水平视角；横屏/桌面按纵向约 63° 反推水平视角，上限约 112°
@@ -522,6 +522,7 @@ function sunAz(t){
 /* ================= 4. 状态、设置与 URL 参数 ================= */
 const QS=new URLSearchParams(location.search);
 const QNum=(k,d)=>{const v=parseFloat(QS.get(k));return Number.isFinite(v)?v:d;};
+const LOCK_RS=QS.has("rs");if(LOCK_RS)renderScale=clamp(QNum("rs",1),.5,1);   // 调试/截图：?rs=1 固定内部分辨率并禁用自适应降档
 const cam={x:0,z:0,yaw:0,pitch:0};
 let cs=1,sn=0,eyeH=62,eyeTarget=62,bobPhase=0,bobY=0;
 let clock=clamp(QNum("t",.45),0,1),paused=false,sitting=false,sitBench=null,sitAuto=false,sitHome=null;
@@ -563,7 +564,7 @@ function say(s,dur){$("caption").textContent=s;$("caption").classList.add("show"
 function toast(html){$("toast").innerHTML=html;$("toast").classList.add("show");toastT=3.6;}
 
 /* ================= 5. 音频（WebAudio 实时合成，无音频文件） ================= */
-let AC=null,master=null,musicBus=null,ambBus=null,windG=null,waterG=null,NOISE=null;
+let AC=null,master=null,musicBus=null,ambBus=null,windG=null,waterG=null,NOISE=null,musicAn=null;
 let musicT=.3,musicStep=0,noteCount=0,lastCricket=0;
 function noiseBuf(){
   if(NOISE)return NOISE;
@@ -577,6 +578,7 @@ function audioInit(){
     AC=new (window.AudioContext||window.webkitAudioContext)();
     master=AC.createGain();master.gain.value=muted?0:.6;master.connect(AC.destination);
     musicBus=AC.createGain();musicBus.gain.value=.9;musicBus.connect(master);
+    musicAn=AC.createAnalyser();musicAn.fftSize=2048;musicBus.connect(musicAn);   // 只做电平检测（输出不接），供 __audio 读 musicRms
     ambBus=AC.createGain();ambBus.gain.value=.9;ambBus.connect(master);
     // 风声：循环噪声 → 带通，缓慢起伏
     const w=AC.createBufferSource();w.buffer=noiseBuf();w.loop=true;
@@ -601,12 +603,12 @@ function tone(f,dur,type,vol,at,slide){
     o.connect(g);g.connect(master);o.start(t0);o.stop(t0+dur+.06);noteCount++;
   }catch(e){}
 }
-function softTone(f,dur,vol,at,type,bus){
+function softTone(f,dur,vol,at,type,bus,att){
   if(!AC||muted)return;
   try{
     const t0=AC.currentTime+(at||0),o=AC.createOscillator(),g=AC.createGain();
     o.type=type||"sine";o.frequency.value=f;
-    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+Math.min(.55,dur*.32));
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+Math.min(att||.55,dur*.45));
     g.gain.linearRampToValueAtTime(0,t0+dur);
     o.connect(g);g.connect(bus||musicBus);o.start(t0);o.stop(t0+dur+.06);noteCount++;
   }catch(e){}
@@ -626,17 +628,19 @@ const ARPP=[0,1,2,3,2,1,2,3,2,1,3,2];
 function musicUpdate(dt){
   if(!AC||muted)return;
   musicT-=dt;if(musicT>0)return;
-  const beat=.54+curSky.night*.07,barLen=8,bar=Math.floor(musicStep/barLen),ch=BARS[bar%BARS.length],s=musicStep%barLen;
+  // v2.0.7 舒缓版：约 .84s 一拍（夜里再慢一点），8 拍一小节 ≈ 6.7s 才换和弦；
+  // 铺底是缓慢起音（1.8~2s）的正弦/三角长音 pad + 低音，琶音改成每 4 拍最多一颗、更轻的 sine 点缀
+  const beat=.84+curSky.night*.14,barLen=8,bar=Math.floor(musicStep/barLen),ch=BARS[bar%BARS.length],s=musicStep%barLen;
   musicT=beat;
   if(s===0){
-    for(const n of ch){softTone(hz(n-12),beat*barLen*1.04,.026,0,"triangle");softTone(hz(n-12)*1.003,beat*barLen*1.0,.014,0,"sine");}
-    softTone(hz(ch[0]-24),beat*3.6,.048,0,"sine");
+    for(const n of ch){softTone(hz(n-12),beat*barLen*1.12,.062,0,"sine",undefined,1.8);softTone(hz(n-12)*1.002,beat*barLen*1.04,.032,0,"triangle",undefined,2.0);}
+    softTone(hz(ch[0]-24),beat*4.2,.11,0,"sine",undefined,1.2);
   }
-  if(s===4)softTone(hz(ch[0]-24),beat*3.2,.034,0,"sine");
-  if(s%2===0||Math.random()<.22){
-    const idx=ARPP[(musicStep+12)%ARPP.length],n=ch[idx%ch.length]+12;
-    softTone(hz(n),beat*1.6,.032,0,"triangle");
-    if(Math.random()<.35)softTone(hz(n+12),beat*.9,.011,.03,"sine");
+  if(s===4)softTone(hz(ch[0]-24),beat*3.6,.07,0,"sine",undefined,1.0);
+  if(s%4===2&&Math.random()<.72){
+    const idx=ARPP[(Math.floor(musicStep/4))%ARPP.length],n=ch[idx%ch.length]+12;
+    softTone(hz(n),beat*2.4,.05,0,"sine",undefined,.45);
+    if(Math.random()<.22)softTone(hz(n+12),beat*1.4,.016,.08,"sine",undefined,.5);
   }
   musicStep++;
 }
@@ -1137,7 +1141,7 @@ function update(dt){
 // 用于绘制与投射的粒子表（云 / 星 / 萤火 / 鸟 / 蝴蝶 / 落叶）
 const CLOUDS=[];{const r=mulberry(77);for(let i=0;i<8;i++)CLOUDS.push({az:-1.8+i*.5+r()*.2,y:.14+r()*.3,sz:.7+r()*.6,sp:.3+r()*.4});}
 const STARS=[];{const r=mulberry(99);for(let i=0;i<170;i++)STARS.push({az:-1.6+r()*3.2,y:.03+r()*.6,s:.6+r()*1.4,p:r()*6});}
-const BIRDS=[];{const r=mulberry(2024);for(let i=0;i<5;i++)BIRDS.push({az:r()*TAU,h:.34+r()*.3,sp:.028+r()*.03,ph:r()*6,n:2+Math.floor(r()*3),s:.7+r()*.5});}
+const BIRDS=[];{const r=mulberry(2024);for(let i=0;i<5;i++)BIRDS.push({az:r()*TAU,h:.34+r()*.3,sp:.012+r()*.012,ph:r()*6,n:2+Math.floor(r()*3),s:.7+r()*.5});}   // v2.0.5 放慢：原 .028~.058 太快，改 .012~.024 rad/s 更悠闲
 const BFLY=[];{const r=mulberry(777);for(let i=0;i<10;i++)BFLY.push({off:(r()<.5?-1:1)*(64+r()*190),ph:r()*6,sp:.5+r()*.7,c:Math.floor(r()*3),zoff:r()*90});}
 const LEAVES=[];{const r=mulberry(31);for(let i=0;i<(TOUCH?8:14);i++)
   LEAVES.push({live:false,delay:r()*5,x:0,z:0,h:0,vx:0,vz:0,vy:.5+r()*.5,ph:r()*6,rot:(r()-.5)*3,c:Math.floor(r()*3),s:1.4+r()*1.2});}
@@ -1188,37 +1192,45 @@ function clipRoadQuad(quad){
   }
   return out;
 }
-const SIL_N=64;let sil=null,silRel=null,silK={x:1e9,z:1e9,yaw:1e9,eye:1e9,f:0,vw:0};
+const SIL_N=64;let sil=null,silRel=null,silTgt=null,silK={x:1e9,z:1e9,yaw:1e9,eye:1e9,f:0,vw:0},silNow=0,silInit=false;
 function computeSil(){
-  // 地形天际线：从眼睛向每个屏幕列方向求“地形遮挡角”的上包络，得到一条轮廓折线；
-  // 隔一条采样（33 条射线）+ 线性插值 + 触发阈值 4.2，位置变化足够小就不重算
-  if(!sil){sil=new Float32Array(SIL_N+1);silRel=new Float32Array(SIL_N+1);}
+  // 地形天际线：从眼睛向每个屏幕列方向求“地形遮挡角”的上包络，得到一条轮廓折线。
+  // v2.0.6：走动时天际线不再“一段段跳”——目标轮廓（silTgt，累计移动 3.2 才重算）与显示轮廓（silRel）
+  // 分离，显示值每帧按时间常数指数逼近目标（约 0.08s），缓存的台阶被抹成连续变化；传送等大跳 (>90px) 直接对齐
+  if(!sil){sil=new Float32Array(SIL_N+1);silRel=new Float32Array(SIL_N+1);silTgt=new Float32Array(SIL_N+1);}
   const eyeY=camGroundY+eyeH;
-  const need=Math.abs(cam.x-silK.x)+Math.abs(cam.z-silK.z)+Math.abs(cam.yaw-silK.yaw)*(vw*.5)>4.2
+  const need=Math.abs(cam.x-silK.x)+Math.abs(cam.z-silK.z)+Math.abs(cam.yaw-silK.yaw)*(vw*.5)>3.2
     ||Math.abs(eyeY-silK.eye)>.8||focal!==silK.f||vw!==silK.vw;
   if(need){
     silK={x:cam.x,z:cam.z,yaw:cam.yaw,eye:eyeY,f:focal,vw:vw};
     for(let i=0;i<=SIL_N;i+=2){
       const th=Math.atan((vw*i/SIL_N-vw/2)/focal),cth=Math.cos(th);
       const az=cam.yaw+th,sxa=Math.sin(az),cza=Math.cos(az);
-      let best=1e9,t=5;
+      let best=1e9,t=6;
       while(t<2700){
         const ry=(eyeY-groundH(cam.x+sxa*t,cam.z+cza*t))*focal/(t*cth);
         if(ry<best)best=ry;
-        t*=1.26;
+        t*=1.32;
       }
-      silRel[i]=best;
+      silTgt[i]=best;
     }
-    for(let i=1;i<SIL_N;i+=2)silRel[i]=(silRel[i-1]+silRel[i+1])*.5;
+    for(let i=1;i<SIL_N;i+=2)silTgt[i]=(silTgt[i-1]+silTgt[i+1])*.5;
+    if(!silInit){silInit=true;silRel.set(silTgt);}
   }
-  for(let i=0;i<=SIL_N;i++)sil[i]=horizon+silRel[i];
+  const now=performance.now(),df=clamp((now-silNow)/1000,0,.1);silNow=now;
+  const k=1-Math.exp(-df*12);
+  for(let i=0;i<=SIL_N;i++){
+    const d=silTgt[i]-silRel[i];
+    silRel[i]=Math.abs(d)>90?silTgt[i]:silRel[i]+d*k;
+    sil[i]=horizon+silRel[i];
+  }
 }
 function terrainOcc(x,z,coarse){
   // 视线遮挡软判定：0=被前方山坡完全挡住，1=完全可见；坡顶附近 35 单位高度差内渐变，树不会整棵突然弹出
   const dx=x-cam.x,dz=z-cam.z,dist=Math.hypot(dx,dz);
   if(dist<60)return 1;
   const eyeY=camGroundY+eyeH,hObj=groundH(x,z);
-  const n=coarse?Math.min(6,Math.max(3,Math.ceil(dist/240))):Math.min(9,Math.max(3,Math.ceil(dist/130)));
+  const n=coarse?Math.min(5,Math.max(2,Math.ceil(dist/300))):Math.min(7,Math.max(3,Math.ceil(dist/170)));
   let ex=-1e9;
   const dy0=hObj-eyeY;
   for(let i=1;i<n;i++){
@@ -1229,6 +1241,14 @@ function terrainOcc(x,z,coarse){
   if(ex<=-5)return 1;
   if(ex>=30)return 0;
   return 1-(ex+5)/35;
+}
+function occCached(o){
+  // 静态物件的视线遮挡缓存：镜头平移 8 单位或眼高变 12 才重算，免掉每帧每物件 3~7 次 groundH（性能最大头）
+  const cx=cam.x,cz=cam.z,ey=camGroundY+eyeH;
+  if(o._oc===undefined||Math.abs(cx-o._ox)+Math.abs(cz-o._oz)>8||Math.abs(ey-o._oe)>12){
+    o._oc=terrainOcc(o.x,o.z);o._ox=cx;o._oz=cz;o._oe=ey;
+  }
+  return o._oc;
 }
 function silAt(x){
   if(!sil)return -1e9;
@@ -1357,7 +1377,7 @@ function drawBirds(sky){
     ctx.strokeStyle="rgba(40,38,58,"+(.62*ba).toFixed(2)+")";ctx.lineWidth=1.6;ctx.lineCap="round";
     for(let i=0;i<b.n;i++){
       const off=i-((b.n-1)/2),bx=x+off*b.s*24+(i%2?4:-4),by=y+Math.abs(off)*b.s*10;
-      const flap=Math.sin(anim*6.5+i*1.3+b.ph)*.5+.5,sz=b.s*(5+b.s*2);
+      const flap=Math.sin(anim*4+i*1.3+b.ph)*.5+.5,sz=b.s*(5+b.s*2);   // 扇翅频率 6.5→4，慢一点更从容
       ctx.beginPath();
       ctx.moveTo(bx-sz,by-sz*flap*.6);ctx.quadraticCurveTo(bx-sz*.36,by-sz*.3,bx,by);
       ctx.quadraticCurveTo(bx+sz*.36,by-sz*.3,bx+sz,by-sz*flap*.6);ctx.stroke();
@@ -1377,12 +1397,16 @@ function drawGround(sky){
 }
 function drawFog(sky){
   const fg=fogCol(sky);
-  // 地平线附近一条很薄的雾带：颜色贴近天色（不漂白），清晨（.02~.16 前后）更浓一点，像河谷里还没散的水汽
+  // 地平线雾气带：往地平线以下多铺一段（原先只到 +4.5% 屏高，现在到 +8.5%~13%），
+  // 用贴近天色的薄雾把远处地面/树冠与天际线交界处的细碎变化柔化掉；清晨（.02~.16 前后）更浓一点
   const mist=clamp((.18-Math.abs(clock-.10))/.09,0,1)*(1-sky.night*.5);
-  const y0=horizon-vh*.03,y1=horizon+vh*(.045+.035*mist);
+  const y0=horizon-vh*.035,y1=horizon+vh*(.085+.045*mist);
   if(y1<=y0)return;
   const g=ctx.createLinearGradient(0,y0,0,y1);
-  g.addColorStop(0,rgb(fg,0));g.addColorStop(.36,rgb(mix(fg,[240,242,240],.3),.25+.16*mist));g.addColorStop(1,rgb(fg,0));
+  g.addColorStop(0,rgb(fg,0));
+  g.addColorStop(.28,rgb(mix(fg,[240,242,240],.32),.26+.15*mist));
+  g.addColorStop(.55,rgb(mix(fg,shade([118,158,96],sky.amb),.35),.2+.1*mist));
+  g.addColorStop(1,rgb(fg,0));
   ctx.fillStyle=g;ctx.fillRect(0,y0,vw,y1-y0);
 }
 // —— 无 WebGL 时的 2D 回退：路面 / 水面（GL 模式下由深度层绘制） ——
@@ -1862,7 +1886,7 @@ function drawObjects(sky){
       if(o.t==="flower"){const fl=clamp((780-p.f)/300,0,1);if(fl<=.02)continue;al*=fl;}
       else if(o.t==="bush"||o.t==="rock"||o.t==="sapling"||o.t==="reed"||o.t==="fern"||o.t==="mush"){const fl=clamp((860-p.f)/280,0,1);if(fl<=.02)continue;al*=fl;}
       else if(o.t!=="tuft"){const fade=1-clamp((p.f-750)/850,0,1);if(fade<=.02)continue;al*=fade;}
-      const occ=terrainOcc(o.x,o.z);if(occ<=.02)continue;
+      const occ=occCached(o);if(occ<=.02)continue;
       al*=occ;if(al<=.02)continue;
       list.push({o,p,al});
     }
@@ -2360,7 +2384,7 @@ function drawObjectsGL(sky){
       const oxr=o.r?o.r*p.s:(o.t==="bench"?95*p.s:0);
       if(p.x<-160-oxr||p.x>vw+160+oxr)continue;
       if(o.t==="bench"){
-        const occ=terrainOcc(o.x,o.z);if(occ<=.02)continue;
+        const occ=occCached(o);if(occ<=.02)continue;
         benchGL(o,p,p.s,occ,clamp((p.f-300)/1300,0,.72));
         continue;
       }
@@ -2370,7 +2394,7 @@ function drawObjectsGL(sky){
       if(al<=.02)continue;
       if(o.t==="tuft"){
         if(p.f>=920)continue;
-        const oc0=terrainOcc(o.x,o.z);if(oc0<=.15)continue;
+        const oc0=occCached(o);if(oc0<=.15)continue;
         al*=oc0;
         sprite(SPR.tuft,p,30,44,60,48,p.s,p.s*(.7+o.s*.8)/1.5,al,clamp((p.f-300)/1300,0,.72),al<.97?1:0);
         continue;
@@ -2381,7 +2405,7 @@ function drawObjectsGL(sky){
       }else{
         const fade=1-clamp((p.f-750)/850,0,1);if(fade<=.02)continue;al*=fade;
       }
-      const occ=terrainOcc(o.x,o.z);if(occ<=.02)continue;
+      const occ=occCached(o);if(occ<=.02)continue;
       al*=occ;if(al<=.02)continue;
       const fogT=clamp((p.f-300)/1300,0,.72),kind=al<.97?1:0,t=o.t;
       if(t==="tree"){
@@ -2825,8 +2849,25 @@ function draw(){
 }
 let last=performance.now();
 document.addEventListener("visibilitychange",()=>{last=performance.now();});
+// 自适应画质：连续掉帧就把内部分辨率降一档（dpr × renderScale，下限 0.6），恢复流畅后再慢慢升回 1
+let ftEma=16.7,ftStart=0,ftGood=0,ftCoolUntil=0;
+function adaptQuality(dtMs){
+  if(LOCK_RS||!started||document.hidden)return;
+  const now=performance.now();
+  if(!ftStart)ftStart=now;
+  if(now-ftStart<1200)return;                     // 启动期（着色器编译、图集上传）不参与判断
+  if(now<ftCoolUntil)return;
+  if(dtMs>200)return;                             // 切后台/断点回来的大间隔不算
+  ftEma+=(dtMs-ftEma)*.08;
+  if(ftEma>23&&renderScale>.6){
+    renderScale=Math.max(.6,renderScale-.12);ftEma=18;ftGood=0;ftCoolUntil=now+1200;resize();
+  }else if(ftEma<13.5&&renderScale<1){
+    if(++ftGood>150){ftGood=0;renderScale=Math.min(1,renderScale+.1);ftEma=18;ftCoolUntil=now+2000;resize();}
+  }else ftGood=0;
+}
 function loop(now){
   const dtMs=Math.min(80,now-last),dt=dtMs/1000;last=now;   // 上限 80ms：低帧率机器也按真实时间推进（不会因 dt 截断变慢）
+  adaptQuality(dtMs);
   try{
     if(started){
       // 记录本帧是否有位移（俯视小人走路动画用）
@@ -2844,12 +2885,13 @@ window.__walk=()=>({ver:VER,top:topView,clock:+clock.toFixed(3),phase:phaseName(
   amb:+curSky.amb.toFixed(2),night:+curSky.night.toFixed(2),sunAz:+sunAz(clock).toFixed(2),paused,fast:fastTime,sitting,sitState,sitT:+sitT.toFixed(2),auto:autoWalk,autoSign,
   peers:net.peers.size,net:net.ok,count:net.count,x:Math.round(cam.x),z:Math.round(cam.z),yaw:+cam.yaw.toFixed(2),pitch:+cam.pitch.toFixed(2),
   gh:Math.round(camGroundY),dist:Math.round(distTotal),steps:Math.floor(steps),found:Object.keys(found).length,picked:picked.size,photos,
-  nearBench:!!nearBench,eye:+eyeH.toFixed(1),fov:+(2*Math.atan((vw/2)/focal)*180/Math.PI).toFixed(1),gl:GL.ok,errs:GL.errs.slice(0,3)});
+  nearBench:!!nearBench,eye:+eyeH.toFixed(1),fov:+(2*Math.atan((vw/2)/focal)*180/Math.PI).toFixed(1),rs:+renderScale.toFixed(2),gl:GL.ok,errs:GL.errs.slice(0,3)});
 window.__walkAt=t=>{clock=((t%1)+1)%1;evFlags={sunset:false,night:false,day:false};curSky=skyAt(clock);};
 window.__walkTp=(z,yaw,off)=>{cam.z=z;cam.x=pathX(z)+(off||0);if(typeof yaw==="number")cam.yaw=yaw;camGroundY=groundH(cam.x,cam.z);tapTarget=null;};
 window.__walkPlace=(x,z,yaw)=>{cam.x=x;cam.z=z;if(typeof yaw==="number")cam.yaw=yaw;camGroundY=groundH(cam.x,cam.z);tapTarget=null;};
 window.__gl=()=>GL.ok?Object.assign({ok:true,errs:GL.errs.slice(),atlasH:GL.atlasH,keys:GL.SPR?Object.keys(GL.SPR):[]},GL.stats):{ok:false,errs:GL.errs.slice()};
-window.__audio=()=>({state:AC?AC.state:null,muted,master:master?+master.gain.value.toFixed(2):null,notes:noteCount,step:musicStep});
+function rmsOf(an){if(!an)return 0;const a=new Float32Array(an.fftSize);an.getFloatTimeDomainData(a);let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return +Math.sqrt(s/a.length).toFixed(4);}
+window.__audio=()=>({state:AC?AC.state:null,muted,master:master?+master.gain.value.toFixed(2):null,notes:noteCount,step:musicStep,music:musicBus?+musicBus.gain.value.toFixed(2):null,musicRms:rmsOf(musicAn)});
 window.__atlas=()=>({url:GL.atlasCanvas?GL.atlasCanvas.toDataURL("image/png"):"",h:GL.atlasH,boxes:GL.atlasBoxes||[]});
 window.__skip=t=>{if(t)DBG.skip[t]=1;else DBG.skip={};return DBG.skip;};
 window.__glPx=(sx,sy)=>{ // 需 ?keepgl=1；读取 GL 层在该屏幕点的像素（RGBA，已预乘）
@@ -2865,6 +2907,7 @@ window.__peerEmote=(id,e)=>{const pr=net.peers.get(id);if(!pr)return false;pr.em
 window.__peerDel=id=>net.peers.delete(id);
 window.__peerState=()=>[...net.peers.values()].map(p=>({id:p.id,n:p.n,x:+p.x.toFixed(1),z:+p.z.toFixed(1),walk:+p.walk.toFixed(2),frame:peerFrame(p),sitV:+p.sitV.toFixed(2),yaw:+p.y.toFixed(2)}));
 window.__tapTarget=()=>tapTarget?{x:Math.round(tapTarget.x),z:Math.round(tapTarget.z)}:null;
+window.__sil=()=>Array.from(sil,v=>+v.toFixed(1));
 window.__chunkInfo=(cx,cz)=>{const c=getChunk2(cx,cz),m={};for(const o of c.objs)m[o.t]=(m[o.t]||0)+1;const xc=cx*CG+CG*.5,zc=cz*CG+CG*.5;return Object.assign({zd:+zoneAt2(xc,zc).toFixed(2),ff:+flowerFieldAt2(xc,zc).toFixed(2)},m);};
 window.__creekInfo=z=>{const cx2=creekX(z),surf=creekSurf(z);return{z,surf:+surf.toFixed(3),x:+cx2.toFixed(1),bed:+(groundH(cx2,z)-surf).toFixed(2),
   edgeL:+(groundH(cx2-CREEK_HALF,z)-surf).toFixed(2),edgeR:+(groundH(cx2+CREEK_HALF,z)-surf).toFixed(2),roadH:+groundH(pathX(z),z).toFixed(2)};};

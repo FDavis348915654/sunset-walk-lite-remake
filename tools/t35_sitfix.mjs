@@ -4,7 +4,7 @@ import path from "node:path";
 const PORT = 3180; const srv = await startServer(PORT);
 const b = await launch({ width: 1280, height: 720 });
 try {
-  await b.navigate(`http://127.0.0.1:${PORT}/?auto=1&z=480&x=0&yaw=0&t=0.58`);
+  await b.navigate(`http://127.0.0.1:${PORT}/?auto=1&z=480&x=0&yaw=0&t=0.58&rs=1`);
   await sleep(2300);
   const bench = JSON.parse(await b.evalJS("JSON.stringify(window.__near('bench',10))"));
   console.log("bench", JSON.stringify(bench));
