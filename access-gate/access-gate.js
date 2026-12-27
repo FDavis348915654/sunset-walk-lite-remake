@@ -23,6 +23,7 @@ const crypto = require("crypto");
 
 const VERSION = "1.0.0";
 const DEFAULTS = {
+  enabled: true,                    // false = 显式关闭口令门（不读配置文件，启动 note 为 off (disabled)）
   configPath: null,                 // access.json 路径；默认 process.cwd()/access.json
   cookieName: "sw_access",          // 会话 Cookie 名
   cookieTtl: 365 * 24 * 3600,       // 365 天（秒）
@@ -89,7 +90,9 @@ function createAccessGate(options) {
 
   /* ---------- 配置加载：ACCESS_OPEN=1 跳过；ACCESS_PASSWORD 仅测试；否则读 access.json ---------- */
   let AUTH = null, NOTE = "off";
-  if (process.env.ACCESS_OPEN !== "1") {
+  if (o.enabled === false) {
+    AUTH = null; NOTE = "off (disabled)";
+  } else if (process.env.ACCESS_OPEN !== "1") {
     try {
       if (process.env.ACCESS_PASSWORD) {
         AUTH = { envPlain: normPw(process.env.ACCESS_PASSWORD), secret: crypto.randomBytes(32) };

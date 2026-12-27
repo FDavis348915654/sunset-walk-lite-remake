@@ -42,13 +42,14 @@ node server.js            # 或 npm start
 - 同一个链接 / 同一个房间的人会互相看见（小人、名字牌、坐姿、表情气泡）；左上角徽标显示在线人数。
 - `?room=房间名` 进自定义房间，默认 `lobby`；**单房间上限 60 人**，干净地回到"所有人都在同一个房间"的体验。
 - 纯静态托管（GitHub Pages 等）只能单机散步；联机需要运行 `server.js`。
-- 线上部署默认带**访问口令门**（见下）；本机直接跑想跳过口令门用 `ACCESS_OPEN=1 node server.js`。
+- 访问口令门（见下）是可选开关：**本项目线上默认关闭**（`server.js` 里 `enabled: process.env.ACCESS_GATE === "1"`，默认 `false`，打开链接直接进游戏）；想启用见下。本机想跳过口令门用 `ACCESS_OPEN=1 node server.js`。
 
 ### 访问口令（输一次，设备长期免输入）
 
 线上实例由独立模块 [`access-gate/`](access-gate/README.md) 提供访问口令门（`server.js` 引入它，业务/游戏代码不用改）：未验证时任何页面只显示登录页；输入口令后服务端下发 **HttpOnly 长期 Cookie（365 天，剩余不足 300 天时活跃访问自动续期）**，同一台设备/浏览器之后长期免再输，换设备才需要再输一次；联机 `/ws` 同样校验这份 Cookie。
 
-- 口令配置在仓库根 `access.json`（scrypt 哈希 + HMAC 密钥；**已 `.gitignore`，不进 GitHub**，随部署上传服务端）。
+- 口令配置在仓库根 `access.json`（scrypt 哈希 + HMAC 密钥；**已 `.gitignore`，不进 GitHub**，随部署上传服务端）。没有 `access.json` 时口令门也会自动关闭（启动日志 `[access gate: off (no access.json)]`）。
+- **本项目当前默认关闭**：`server.js` 传 `enabled: process.env.ACCESS_GATE === "1"`，默认 `false`（启动日志 `[access gate: off (disabled)]`，即使目录里还有 `access.json` 也不拦）。重新启用：`node access-gate/set-access.cjs` 生成 `access.json`，并用 `ACCESS_GATE=1 node server.js` 启动（部署时 startCmd 写 `ACCESS_GATE=1 node server.js`），或把 `server.js` 里的默认值改回 `true`。原配置备份在本地 `.workbuddy/access-backup.json`（不入库、不随部署上传）。
 - 重设口令：`node access-gate/set-access.cjs`（随机生成强口令并打印）或 `node access-gate/set-access.cjs 你的口令`；不区分大小写，空格/连字符等符号可省略（如 `trptwk6ptwjtqcvb` 等价于 `TRPT-WK6P-TWJT-QCVB`）；会保留签名密钥，已登录设备不掉线；**改完需重新部署线上生效**。
 - 防爆破：同一客户端**连续输错 3 次锁定 5 分钟**（期间正确口令也要等解锁；按真实客户端 IP 计数，反代后不会互相误锁）。登录页只保留输入框与进入按钮，不展示任何口令规则/运维说明。
 - 实现机制、接入方式（原生 http / Express / WebSocket）、设计取舍与**移植到其它项目线上部署的步骤**见 [access-gate/README.md](access-gate/README.md)（同目录自带 `example-http.js` 示例与 `test.cjs` 自测）。

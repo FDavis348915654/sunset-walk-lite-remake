@@ -100,6 +100,7 @@ app.use(express.static("public"));
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
+| `enabled` | `true` | 显式开关：设 `false` 时完全不读配置、直接放行（`enabled=false`、`note="off (disabled)"`）。移植方想「代码里常驻关掉」就用它，别靠删 `access.json`（托管沙箱可能保留旧文件） |
 | `configPath` | `process.cwd()/access.json` | 口令配置文件路径 |
 | `page` | `{ title:"请输入访问口令", h1:"访问口令", intro:"这个站点需要访问口令。", placeholder:"访问口令", button:"进 入" }` | 登录页文案 |
 | `cookieName` | `sw_access` | Cookie 名 |
@@ -182,7 +183,7 @@ app.use(express.static("public"));
 
 ## 8. 与主项目的关系
 
-- 本仓库 `server.js` 顶部 `createAccessGate({ configPath: path.join(ROOT, "access.json"), page: {…走到日落的文案… } })`；
+- 本仓库 `server.js` 顶部 `createAccessGate({ enabled: process.env.ACCESS_GATE === "1", configPath: path.join(ROOT, "access.json"), page: {…走到日落的文案… } })`（**本项目默认关闭**；`ACCESS_GATE=1` 才启用）；
   请求处理里一行 `if (GATE.intercept(req, res, u)) return;`，静态文件前 `GATE.isHiddenPath(p)`，WS 升级前 `if (!GATE.verify(req)) { GATE.writeUpgrade401(socket); return; }`。
 - 本仓库的 `access.json` 由 `access-gate/set-access.cjs` 生成，`.gitignore` 忽略。
 - 回归：`node access-gate/test.cjs`（模块级）与 `node tools/t42_access_gate.mjs`（真实 `server.js` + 本仓库 `access.json` 结构）。

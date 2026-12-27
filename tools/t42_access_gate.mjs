@@ -3,13 +3,13 @@
 // ② 错口令 401；正确口令（不区分大小写、省略符号/连字符、前后带空格回车）→ 303 + HttpOnly 长期 Cookie（Max-Age=31536000）；
 // ③ 带 Cookie：首页返回真正 index.html；敏感文件 access.json 恒 404；篡改 Cookie 回到登录页；WS 升级 101；
 // ④ 连续输错 3 次 → 锁定 5 分钟（429 + Retry-After，期间正确口令也不行；其它客户端 IP 不受影响）；
-// ⑤ 读真实 access.json（ACCESS_OPEN 关、无 ACCESS_PASSWORD）时同样进入口令门。
+// ⑤ 默认启动（不设 ACCESS_GATE）时口令门关闭：直接返回游戏页面（本项目线上默认关闭）。
 import { startServer, sleep } from "./harness.mjs";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 const ROOT = path.join(import.meta.dirname, "..");
-const PORT = 3147; const srv = await startServer(PORT, { ACCESS_OPEN: "", ACCESS_PASSWORD: "test-pass-123" });
+const PORT = 3147; const srv = await startServer(PORT, { ACCESS_OPEN: "", ACCESS_PASSWORD: "test-pass-123", ACCESS_GATE: "1" });
 const base = `http://127.0.0.1:${PORT}`;
 const wsProbe = cookie => new Promise(res => {
   const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13" };
@@ -54,11 +54,11 @@ try {
   const locked = await tryPw("203.0.113.7", "test-pass-123"); const lt = await locked.text();
   const other = await tryPw("203.0.113.8", "test-pass-123");
   console.log("4) 3 wrong from A →", codes.join(","), "| 4th (correct pw) →", locked.status, "Retry-After:", locked.headers.get("retry-after"), "msg:", lt.includes("分钟后再试"), "| other client B correct →", other.status);
-  // ⑤ 真实 access.json（无 env 覆盖）
-  const s2 = await startServer(PORT + 1, { ACCESS_OPEN: "", ACCESS_PASSWORD: "" });
+  // ⑤ 默认启动（不设 ACCESS_GATE）：本项目默认关闭口令门，直接给游戏页面
+  const s2 = await startServer(PORT + 1, { ACCESS_OPEN: "", ACCESS_PASSWORD: "", ACCESS_GATE: "" });
   try {
     r = await fetch(`http://127.0.0.1:${PORT + 1}/`); t = await r.text();
-    console.log("5) real access.json gate →", r.status, "loginPage:", t.includes("访问口令"), "noGame:", !t.includes("const VER="));
+    console.log("5) default (gate off) →", r.status, "isGame:", t === idx, "| POST /__auth →", (await fetch(`http://127.0.0.1:${PORT + 1}/__auth`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "pw=x", redirect: "manual" })).status, "(应 405)");
   } finally { s2.proc.kill(); }
   await sleep(100);
 } catch (e) { console.error("ERR", e); } finally { srv.proc.kill(); }

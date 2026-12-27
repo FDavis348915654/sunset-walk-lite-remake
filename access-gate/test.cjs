@@ -30,6 +30,8 @@ const PASSWORD = "Test-Pass-123";
     page: { title: "TST", h1: "TST", intro: "需要口令" },
   });
   ok(gate.enabled === true && gate.note === "on (access.json)", "加载 access.json 开启口令门", gate.note);
+  const offGate = createAccessGate({ configPath: cfgPath, enabled: false });
+  ok(offGate.enabled === false && offGate.note === "off (disabled)", "enabled:false 显式关闭口令门", offGate.note);
 
   const APP = "<!doctype html><h1 id=app>REAL APP</h1>";
   const server = http.createServer((req, res) => {

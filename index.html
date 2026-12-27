@@ -174,7 +174,7 @@
 <canvas id="game"></canvas>
 <canvas id="gl"></canvas>
 <div id="vig"></div>
-<div id="ver">v2.0.13</div>
+<div id="ver">v2.0.14</div>
 
 <div class="ui glass" id="hud">
   <div><b id="sDist">0 m</b><span>里程</span></div>
@@ -216,7 +216,7 @@
   <div class="card">
     <h1>走到日落</h1>
     <div class="sub">A FIRST-PERSON WALK · REMAKE</div>
-    <div class="badge">重制版 <span id="veilVer">v2.0.13</span></div>
+    <div class="badge">重制版 <span id="veilVer">v2.0.14</span></div>
     <p>一条林间小路，一直通到太阳落下去的地方。</p>
     <p>没有任务，没有终点，天会自己慢慢黑下来，再慢慢亮起来。<br>走累了，就找张长椅坐一会儿。</p>
     <div class="keys">
@@ -250,7 +250,7 @@
 
 /* ================= 1. 基础工具 ================= */
 const $=id=>document.getElementById(id);
-const VER="v2.0.13";                       // 版本号：改代码就 +0.0.1（#ver、#veilVer、这里三处同步）
+const VER="v2.0.14";                       // 版本号：改代码就 +0.0.1（#ver、#veilVer、这里三处同步）
 const cv=$("game");let ctx=cv.getContext("2d");
 let vw=innerWidth,vh=innerHeight,dpr=1,dprCap=2,focal=800,horizon=0,renderScale=1;
 const TOUCH=matchMedia("(pointer:coarse)").matches||("ontouchstart" in window);

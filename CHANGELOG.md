@@ -3,6 +3,12 @@
 > 详细开发记录、架构、源码速查与踩坑见 [AGENTS.md](AGENTS.md)。
 > 每次改代码后同步三处版本号：`index.html` 的 `const VER`、`#ver`、`#veilVer`，以及 `package.json` 的 `version`。
 
+## v2.0.14（2026-12-27）
+
+- **本项目线上关闭访问口令门**（Davis：目前部署不需要密码，直接进游戏）：`access-gate.js` 新增配置项 `enabled`（默认 `true`；设 `false` 时完全不读配置文件、直接放行，启动 note 为 `off (disabled)`）；`server.js` 传 `enabled: process.env.ACCESS_GATE === "1"` → **默认关闭**，以后要启用用 `ACCESS_GATE=1 node server.js`（并放回 `access.json`）即可，不必改代码。
+- 根目录 `access.json` 已移除（备份在本地 `.workbuddy/access-backup.json`，不入库、不上传）。只删本地文件关不掉线上：托管沙箱保留旧文件，故改用显式开关（`enabled:false` 不读配置）。
+- `tools/t42_access_gate.mjs`：门逻辑用例显式带 `ACCESS_GATE:"1"`；第 ⑤ 项改为默认启动（不设）→ 直接返回 `index.html`、`POST /__auth` 405。`access-gate/test.cjs` 增加 `enabled:false` 断言（20 项）。
+
 ## v2.0.13（2026-12-27）
 
 - **访问口令门抽成独立可移植目录 `access-gate/`**（供移植到其它项目）：`access-gate.js`（`createAccessGate()` 零依赖模块）、`set-access.cjs`（口令生成，从 `tools/` 移入）、`example-http.js`（原生 http 最小示例）、`test.cjs`（19 项自测）、`README.md`（机制/时序/取舍/限制/接入方式/移植清单）。

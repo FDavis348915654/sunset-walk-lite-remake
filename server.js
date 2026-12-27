@@ -21,6 +21,9 @@ const ROOT = __dirname;
      - 页面标题/文案在下面 GATE 选项里；/ws 升级在 server.on("upgrade") 里再校验一次 Cookie。 */
 const { createAccessGate } = require(path.join(__dirname, "access-gate", "access-gate.js"));
 const GATE = createAccessGate({
+  // 本项目线上默认关闭口令门（2026-12-27 Davis 要求直接进游戏）。
+  // 以后要重新启用：放回 access.json（node access-gate/set-access.cjs），并用 ACCESS_GATE=1 node server.js 启动（或把这里的默认值改回 true）。
+  enabled: process.env.ACCESS_GATE === "1",
   configPath: path.join(ROOT, "access.json"),
   page: {
     title: "走到日落 · 请输入访问口令",
