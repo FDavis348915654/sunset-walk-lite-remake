@@ -1,0 +1,109 @@
+# 开发记录 / AI 协作说明（走到日落 · 重制版 · sunset-walk-lite-remake）
+
+> 给下一个接手的人或 AI：先读 `README.md`，再读本文件。本文件是工程的**开发记录**：结构、约定、源码速查、踩过的坑、自测方法、已知限制与版本历史。
+> 记录重制版（v2.0.3）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 0. 现状
+
+- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.3**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
+- 参考旧作 `sunset-walk-lite`（v1.6.3）重制：同主题（第一人称林间散步到日落）、同技术路线（Canvas 2D 背景 + 自研 WebGL 深度层），代码全部重写并有画面/玩法/联机升级。
+- 直接双击 `index.html` 为单机模式；`node server.js` 后访问 `http://127.0.0.1:3000` 可联机。
+- 线上演示（作者部署的 WorkBuddy Node 托管实例）：https://sunset-walk-remake.app.workbuddy.host/?sharecode=WHZOP6YKOI
+
+**换一台机器继续开发，只要三步**：① 装 Node ≥ 18（无 npm 依赖，不用 `npm install`）；② `node server.js` 打开 `http://127.0.0.1:3000` 看效果；③ 改 `index.html` 后按 §5 跑 `node tools/extract.cjs && node --check tools/extracted.js` 与 `node tools/t30.mjs` 回归（跑无头测试需本机有 Chrome/Edge/Chromium，或设置 `CHROME_PATH`）。所有状态在 `localStorage`，无数据库、无构建产物。
+
+## 1. 仓库结构
+
+```text
+.
+├── index.html          ← 全部游戏代码（渲染、地形、音频、联机、UI、自测钩子）★ 改代码只改它
+├── server.js           ← 静态服务 + 同源 WebSocket 房间广播（零依赖）
+├── package.json        ← 工程信息 + npm start
+├── README.md           ← 玩法 / 操作 / 技术要点 / 协议
+├── AGENTS.md           ← 本文件（开发记录）
+├── CHANGELOG.md        ← 版本变更记录
+├── .gitignore          ← 忽略自测产物 .shots/、tools/extracted.js、本地工具链数据等
+├── docs/screenshots/   ← README 用截图（由 tools 无头截取）
+├── tools/              ← 无头 Chrome 自测脚本（harness + 回归用例；运行时输出到 .shots/）
+└── .workbuddy/         ← 本地工具链内部数据（会话记忆、截图缓存等，已 gitignore，不入库）
+```
+
+## 2. 约定
+
+- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.3"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
+- 单文件、零外部素材、零构建；不要引入第三方库或外链资源（联机只走同源 WebSocket）。唯一例外：`index.html` `<head>` 里那一行异步访问统计脚本（`@tencent-ai/workbuddy-analytics`，上线统计用，勿删勿改；在自己环境不需要可删，不影响功能）。
+- 代码风格：ES2015+（const/let/箭头/模板字符串/Map/Set/Path2D），无框架无 TS；尽量扁平控制流；`node --check` 必须过。
+- 回复用中文；改完跑一次自测（见 §5）。
+
+## 3. 源码速查（`index.html`）
+
+顶部大注释有目录（1~16 节）。关键函数：
+
+| 领域 | 名字 |
+|---|---|
+| 基础 | `clamp/lerp/mix/rgb/ell/rr/resize`、`FOG_T/SPRITE_MODE/fc()` |
+| 地形与水 | `pathX / creekX / creekSurf / riverX / riverHalf / riverSurf / hillsH / groundH / inWater`；`getChunk2 / roadObjsFor` |
+| 天空与时间 | `SKY_K / skyAt / shade / fogCol / phaseName / lampLevel / sunElev`；`drawSky / drawSun / drawClouds / drawMountains / drawBirds / drawGround / drawFog` |
+| 投影/轮廓 | `proj / projElev / projRaw / clipRoadQuad / computeSil / terrainOcc / terrainClipPath / skyClipPath` |
+| 精灵烘焙（2D 绘制函数） | `drawTree / drawPine / drawTuft / drawFlower / drawBush / drawRock / drawSapling / drawReed / drawFern / drawMush / drawSign / drawLamp / drawPick / drawPeer / drawPeerSit / drawBfly / drawLeaf` |
+| 长椅低模 | `BENCH_BOXES / BENCH_FACES / benchFacePoly / benchGL / drawBench2D` |
+| 深度层 | `glInit / glTexFromCanvas / glRoadTex / makeSprite / glSpritesInit / glEmoteTex / glLabel / drawObjectsGL` |
+| 俯视 2.5D | `TOP_STYLES / buildTopChunk / getTopChunk / topPerson / drawTop / topTap / topK / topCenter` |
+| 交互 | `update / benchSeat / standUp / doInteract / toggleAuto / autoWalkDot / autoWalkDir / stopAuto / toggleView / togglePause / toggleFast / toggleSound / toggleEmotePanel / snap / snapNow / startGame` |
+| 联机 | `netStart / netUpdate / netKick / netLeave / addPeer / sendEmote / drawNetBadge` |
+| 主循环/钩子 | `draw / loop / window.__*` |
+
+## 4. 踩过的坑（务必看）
+
+1. **精灵烘焙漏传 amb = 画成纯黑**：`drawBush/drawRock/drawTuft/drawSign/...` 的 `amb` 参数若为 `undefined`，`shade()` 产生 NaN → `rgb(NaN,..)` 成为非法 `fillStyle` → 画布沿用上一次填充色（多次后变成不透明黑块），在 GL 里表现为"巨大黑绿糊块"。`makeSprite` 里的 `fn` 必须把 `amb=1` 显式传给每个 draw 函数（现 `fc()` 已加兜底：`amb` 非数字按 1 处理）。**调试时用 `__atlas()` 导出图集直接看烘焙结果最快。**
+2. **`shade()` 返回数组不是 CSS 字符串**：`ctx.fillStyle = shade([...], amb)` 非法（同理会沿用旧色）。必须 `rgb(shade([...], amb))`。俯视 `drawTop` 的结构物里踩过一次，已全部改 `rgb(...)`。
+3. **地平线橙黄色硬块**：天空渐变原本到 `horizon+10` 就保持 `sky.hor` 色延续到底，远山多边形又只在 `horizon+6` 以上填充 → 谷地露出的地带是一条纯橙平带。修法：① 天空渐变地平线以下很快淡成"远山薄雾色"（`drawSky` 里 `hz+.075` 与末尾两段）；② `drawMountains.ridge()` 把山体一直填到 `horizon + vh*.14`；③ `drawGround` 的梯度从 `fg` 更快过渡到草绿；④ `drawFog` 降低不透明度且不漂白。
+4. **太阳圆盘遮挡**：圆盘与光晕用 `skyClipPath()`（地形轮廓线以上）裁剪，山脊线会随日照下沉逐段吃掉圆盘；`drawSun` 在 `drawClouds/drawMountains` 之前调，云会从太阳前掠过。
+5. **WebGL 预乘 alpha**：`glTexFromCanvas` 手动翻转 + 预乘；shader 里 `col = t.rgb*v_col.rgb*v_col.a*u_shade`、`a = t.a*v_col.a`，混合 `ONE, ONE_MINUS_SRC_ALPHA`、`premultipliedAlpha:true`。图集上传必须用 CPU 端处理，不要依赖 `UNPACK_PREMULTIPLY_ALPHA_WEBGL`。`w=a_depth` 不要改回 `1`。
+6. **近物淡出阈值别太大**：曾经用 `al=clamp((f-70)/130)`，结果 4m 外的路灯杆/路牌变成半透明"鬼影柱"；改成 `al=clamp((f-20)/26)`（只在约 1.3 单位内贴脸淡出）。**联机玩家本体单独用 `clamp((f-36)/55)` 淡出，但名字/表情用独立 alpha 保留。** 蝴蝶用 `90→210` 渐显避免贴脸时的超大色块。
+7. **水纹别太亮太大**：水面细纹是扁平四边形，`alpha≈.15`、`wl=2.4` 才像波光而不是灰色瓷砖；金色波光走 additive 的 `SPR.glint`（`glK` 兼顾低太阳 + 非夜 + 朝向系数），不要用实体色块。
+8. **俯视映射**：屏幕上方 = 世界 +z（朝日落方向），变换 `setTransform(dpr*k, 0, 0, -dpr*k*tilt, …)`；点选逆变换 `wz = c.z - (sy-vh/2)/(k*tilt)`；拖动平移 `topPan.x -= dx/k; topPan.z += dy/(k*tilt)`（注意 z 的符号与 y 向下映射相反）。
+9. **低帧率**：`loop()` 的 `dt = min(80ms, now-last)/1000`，不要再 clamp 到 50ms（会变成慢动作）。
+10. **联机服务端**：`join` 广播必须在收到第一条 `pos` 后（否则新玩家会先在 (0,0) 闪一下再滑过去）；`peers` 快照只含已 announced 的人；`sid` 重连时旧 socket 的 cleanup 必须检查 `myRec.c !== c` 并安静退出，否则会误广播 `bye` 把同 id 的新连接踢掉。
+11. **`file://`**：`netStart()` 检测到 `file:` 直接退回单机；`localStorage` 在部分浏览器 `file:` 下可用但仍 try/catch。
+12. **`__glPx` 调试**：需要 `?keepgl=1`（`preserveDrawingBuffer`），且必须在有 GL 内容的像素取样；2D 背景上的像素读出来就是 `[0,0,0,0]`。
+13. **精灵内坐标一律以脚底 `y` 为基准**：`drawPeerSit` 里 `SEAT=14*k` 只是"椅面高度"这个**相对量**，腿/躯干/头所有 Y 坐标必须写成 `y-SEAT±…`。v2.0.0 曾把腿的三段 Y 直接写成 `SEAT-3.4*k / SEAT+2.6*k / 4.6*k`（当成画布绝对 y），结果坐姿的小腿+靴子被画到精灵顶部（头顶上方），联机小人坐下像"脚举到头顶"。同类绘制函数（`drawPeer/drawPeerSit/…`）新增部件时务必核对"相对量 vs 绝对坐标"，并实测 `__peerMove(id,x,z,yaw,1)` 的坐姿截图（`tools/t35_sitfix.mjs`）。
+14. **自动走方向跟随朝向**：v2.0.0 的自动走固定取前方 140 单位的 `pathX(cam.z+140)`，永远朝 +z（日落方向），背对太阳启动时会被硬拽着转向。v2.0.2 改为 `autoSign`（+1 朝日落 / -1 回程）：启动时 `autoWalkDir()` 用视线在道路切线上的投影（`autoWalkDot()`，阈值 ±.12，横向时按前后分量兜底）判定；行进中保持在 `viewLookT<=0`（视角回正阶段）且投影与当前方向反向 >.35 时才翻转，避免边走边转头看风景时乱掉头。改这块后跑 `tools/t36_auto_dir.mjs`。
+15. **路灯加色光晕是紫色**：GL 里路灯的加色光晕调用 `glowAt(hx,hy,R0,p.f,1,.8,.42,ga)` 顶点色即光源颜色（加色 pass `blendFunc(ONE,ONE)`、`u_shade=1`、`u_fog=0`）；v2.0.0 曾写成 `.95,.58,.9`（高红高蓝低绿 = 品红/紫），夜景路灯晕成紫色大圆。暖黄取 (1,.82,.44) 附近；2D 回退的 `drawLamp` 渐变 `rgba(255,224,150)` 才是参照。改完用 `tools/t37_lamp_color.mjs` 拍夜景确认。
+
+## 5. 测试与验证
+
+工具在 `tools/`（随仓库提供，纯 Node 脚本、无 npm 依赖）：
+
+```bash
+# 语法：抽出 <script> → node --check
+node tools/extract.cjs && node --check tools/extracted.js
+node --check server.js
+
+# 无头浏览器（CDP；Node ≥ 18 内置 fetch/WebSocket；自动找本机 Chrome/Edge，可用 CHROME_PATH 指定）
+node tools/t30.mjs        # 全流程回归：出发按钮/自动走/各时刻截图/相片/俯视点选/切视角续走/长椅/表情/面板
+node tools/t14.mjs        # 双浏览器真实 WebSocket 联机（加入/行走/表情/离开/断线宽限）
+node tools/t16.mjs        # 协议级测试（快照/限频/leave/sid 恢复/宽限，纯 Node WS 客户端）
+node tools/t17.mjs        # 键鼠交互：按住 W、拖动视角+惯性、俯仰、暂停/快进、相片、拾取、俯视点选+滚轮
+node tools/t18.mjs        # 触屏：摇杆、滑动视角（390×844 dpr2 touch）
+node tools/t20.mjs        # 房间 60 人上限 / 房间隔离 / 脏参数清洗
+node tools/t22.mjs        # 溪边水面 / 波光截图
+node tools/t35_sitfix.mjs # 联机坐姿截图（假玩家坐长椅）
+node tools/t36_auto_dir.mjs  # 自动走方向：面向 +z 前进 / 面向 -z 回程 / 转镜头掉头 / 横向不掉头
+node tools/t37_lamp_color.mjs # 夜景路灯暖黄光晕截图
+```
+
+- `tools/harness.mjs`：起 `server.js`（端口自选）+ 启动无头 Chrome/Edge（`--use-angle=swiftshader --enable-unsafe-swiftshader`）→ CDP 封装（`navigate / evalJS / shot / send`）；截图写到仓库根的 `.shots/`（已 gitignore），浏览器临时 profile 放系统临时目录。`crop.mjs`（裁剪放大某张图，`node tools/crop.mjs <png> x y w h scale outName`）、`png.cjs`（读 PNG 采样颜色）是截图辅助小工具。SwiftShader 下帧率低但功能完整。
+- 每次改动至少：语法检查 → `node tools/t30.mjs` 看 `LOGS` 为空且各项断言正常 → 关键截图（`.shots/`）目检；涉及自动走/灯光/坐姿时再跑对应专项脚本。
+
+## 6. 已知限制 / 可继续做的方向
+
+- 水面没有反射倒影（只有随天色变化的基色 + 波光点）；湖泊段落极少被走到（在路右侧 520+）。
+- 树木没有风摆动画（只有草簇/芦苇/树冠的轻微 sin 摆动，来自每帧重绘 sprite 烘焙时 anim=0，所以 GL 里树是静态的；草簇也是静态精灵）。若要做风摆，可在顶点属性里加 sway 或在烘焙时出 2 帧。
+- 俯视每帧对可见区块做约十几次 `fill(Path2D)`：SwiftShader 下可接受，真机更轻；若需要可参考旧作改成瓦片位图缓存。
+- 中文字体名字牌用系统字体（emoji 依赖系统 emoji 字体，沙箱无 emoji 会显示 tofu）。
+- 联机依赖 `server.js` 的 Node 进程（内存态房间，重启即清空；单房间 60 人上限）；纯静态托管（GitHub Pages 等）只能单机散步。作者线上实例地址见 §0（WorkBuddy 托管，非 GitHub Pages）。
+
+## 7. 版本记录
+
+版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。
