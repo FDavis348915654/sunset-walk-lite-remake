@@ -6,7 +6,7 @@
 ## 0. 现状
 
 - 工程名 **sunset-walk-lite-remake**，版本 **v2.0.3**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
-- 参考旧作 `sunset-walk-lite`（v1.6.3）重制：同主题（第一人称林间散步到日落）、同技术路线（Canvas 2D 背景 + 自研 WebGL 深度层），代码全部重写并有画面/玩法/联机升级。
+- 前作（作者自己的旧作）：[sunset-walk-lite](https://github.com/FDavis348915654/sunset-walk-lite)（v1.6.3）—— 同主题（第一人称林间散步到日落）、同技术路线（Canvas 2D 背景 + 自研 WebGL 深度层）重制，代码全部重写并有画面/玩法/联机升级。
 - 直接双击 `index.html` 为单机模式；`node server.js` 后访问 `http://127.0.0.1:3000` 可联机。
 - 线上演示（作者部署的 WorkBuddy Node 托管实例）：https://sunset-walk-remake.app.workbuddy.host/?sharecode=WHZOP6YKOI
 
