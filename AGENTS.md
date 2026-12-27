@@ -1,11 +1,11 @@
 # 开发记录 / AI 协作说明（走到日落 · 重制版 · sunset-walk-lite-remake）
 
 > 给下一个接手的人或 AI：先读 `README.md`，再读本文件。本文件是工程的**开发记录**：结构、约定、源码速查、踩过的坑、自测方法、已知限制与版本历史。
-> 记录重制版（v2.0.7）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+> 记录重制版（v2.0.8）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 0. 现状
 
-- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.6**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15；v2.0.4 太阳东升西落、方位角随时刻变化，§4.16；v2.0.5 背景音乐音量与飞鸟节奏，§4.17/§4.18；v2.0.6 地平线平滑与雾气带、遮挡缓存与自适应分辨率，§4.19/§4.20；v2.0.7 音乐改舒缓，§4.21）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
+- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.6**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15；v2.0.4 太阳东升西落、方位角随时刻变化，§4.16；v2.0.5 背景音乐音量与飞鸟节奏，§4.17/§4.18；v2.0.6 地平线平滑与雾气带、遮挡缓存与自适应分辨率，§4.19/§4.20；v2.0.7 音乐改舒缓，§4.21；v2.0.8 俯视图水系层级与点击打断自动走，§4.22/§4.23）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
 - 前作（作者自己的旧作）：[sunset-walk-lite](https://github.com/FDavis348915654/sunset-walk-lite)（v1.6.3）—— 同主题（第一人称林间散步到日落）、同技术路线（Canvas 2D 背景 + 自研 WebGL 深度层）重制，代码全部重写并有画面/玩法/联机升级。
 - 直接双击 `index.html` 为单机模式；`node server.js` 后访问 `http://127.0.0.1:3000` 可联机。
 - 线上演示（作者部署的 WorkBuddy Node 托管实例）：https://sunset-walk-remake.app.workbuddy.host/?sharecode=WHZOP6YKOI
@@ -31,7 +31,7 @@
 
 ## 2. 约定
 
-- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.7"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
+- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.8"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
 - 单文件、零外部素材、零构建；不要引入第三方库或外链资源（联机只走同源 WebSocket）。唯一例外：`index.html` `<head>` 里那一行异步访问统计脚本（`@tencent-ai/workbuddy-analytics`，上线统计用，勿删勿改；在自己环境不需要可删，不影响功能）。
 - 代码风格：ES2015+（const/let/箭头/模板字符串/Map/Set/Path2D），无框架无 TS；尽量扁平控制流；`node --check` 必须过。
 - 回复用中文；改完跑一次自测（见 §5）。
@@ -74,6 +74,8 @@
 16. **太阳方位角不是常量**：v2.0.3 及以前太阳只用固定的 `SUN_AZ=.12` 定位，导致日出和日落都在同一个位置。v2.0.4 起用 `sunAz(clock)`：.08→.70 方位从 `SUN_AZ-π`（东，面向日落方向走时在身后）线性扫到 `SUN_AZ`（西），夜间沿下半弧转回来；所有影子 `sunSide` 与水面波光 `dSun` 都用 `sunAz(clock)`，新增天体/光照方向时别再直接引用 `SUN_AZ`。方位差统一用 `angDiff()` 归一化（`cam.yaw` 不取模）。改完跑 `tools/t38_sun_arc.mjs`。
 17. **背景音乐几乎听不见**：v2.0.4 及以前 `musicUpdate` 的 `softTone` 音量只有 pad .026 / 低音 .048 / 琶音 .032，又经 `musicBus(.9)→master(.6)`，实际电平约 -38dBFS（与溪水噪声同档），被脚步声/草丛/拾取音效完全盖住。v2.0.5 整体 ×3.1（pad .085 + 叠层 .042、低音 .15/.105、琶音 .1 + 点缀 .034）；`audioInit` 里 `musicBus` 旁挂 `musicAn`（AnalyserNode，输出不接），`__audio()` 报 `musicRms`。以后调音乐音量先跑 `tools/t39_audio_music.mjs` 看 `musicRms`（正常 avg≈0.04、max≈0.14），别只看 `master`。
 21. **音乐要舒缓别急促**：v2.0.5 音量提上来了但节奏还是 .54s/拍、几乎每 2 拍一个 triangle 琶音（.1），听感偏蹦。v2.0.7 重排 `musicUpdate`：`beat=.84+night*.14`、8 拍一小节（约 6.7s 换和弦）；pad 改 sine 长音 .062 + triangle 叠层 .032（`softTone(f,dur,vol,at,type,bus,att)` 新增自定义起音，pad 1.8~2.0s）；低音 .11/.07（起音 1.0~1.2s）；琶音只在 `s%4===2` 且 72% 概率落一个 .05 sine（高八度点缀 .016 概率 22%）。改完跑 `tools/t39_audio_music.mjs`（v2.0.7 实测 avg≈0.046、max≈0.09）。
+22. **俯视图河流盖住树**：`drawTop()` 地面层原先是「区块外层、样式内层」的循环，同一区块内水在树前，但一块块的画法会让后画区块的河段盖住先画区块伸过来的树冠。v2.0.8 改为**样式外层、遍历全部可见区块内层**（先所有区块的 creek/river/road，再统一 shadow→trunk→cD/cM/cH→pD/pM→bush/rock/flower）；记住：跨区块重叠的图层必须全局按样式画，别按区块画。
+23. **俯视自动走时点地图要能打断**：原版 `topTap()` 是 `if(sitting)standUp(); stopAuto(); tapTarget={…}`，v2.0.8 补齐；否则 `update()` 里 `if(autoWalk){…}` 分支优先于 `tapTarget`，点了地图也被自动走无视。改完跑 `tools/t41_top_fix.mjs`。
 18. **飞鸟太急促**：`BIRDS` 的 `sp` 原为 `.028~.058 rad/s`（约 1.5~3 分钟绕一圈），扇翅 `anim*6.5`，观感像赶路。v2.0.5 改为 `sp=.012~.024`、扇翅 `anim*4`；以后调鸟群记得看 `drawBirds()` 里这两处。
 19. **远处地平线随走动“乱跳”**：`computeSil()` 原先每累计移动 4.2 就把天际线整条重算并直接覆盖 `silRel`，地面渐变锚点 `yTop` 也跟着跳，看起来前景/地平线一段段抽动。v2.0.6 把**目标轮廓** `silTgt` 与**显示轮廓** `silRel` 分开：目标仍按阈值重算，显示值每帧 `1-exp(-df*12)` 向目标逼近（>90px 的大跳如传送直接对齐）；`drawFog()` 同时把地平线雾带加厚到地平线以下 8.5%~13% 并混一点地形绿，把远处交界柔化。改动后跑 `tools/t40_horizon_perf.mjs`（看 `__sil()` 单步变化）。
 20. **性能热点与自适应分辨率**：每帧 `drawObjectsGL` 会对每个物件调 `terrainOcc`（3~9 次 `groundH`），曾是最大 CPU 开销；v2.0.6 起静态物件统一走 `occCached(o)`（镜头平移 >8 或眼高变 >12 才重算），`terrainOcc` 采样数也收紧（细 7 次 /130→/170、粗 5 次 /240→/300）。另加 `renderScale` 自适应：`adaptQuality()` 用 EMA 帧时间，>23ms 降一档（-0.12 至 0.6）、恢复后 +0.1 回 1，降档后调 `resize()` 重建两块画布；`?rs=1` 可锁定 1（截图测试必须带，否则无头低帧率会降档出糊图），`__walk().rs` 可读当前档位。
@@ -101,6 +103,7 @@ node tools/t37_lamp_color.mjs # 夜景路灯暖黄光晕截图
 node tools/t38_sun_arc.mjs    # 太阳轨迹：日出/正午/日落方位、朝东看日出/朝西看日落截图
 node tools/t39_audio_music.mjs # 背景音乐电平：读 __audio().musicRms、静音开关
 node tools/t40_horizon_perf.mjs # 地平线平滑（__sil 单步变化）+ 低帧率下 renderScale 自动降档
+node tools/t41_top_fix.mjs     # 俯视：自动走中点地图应停并走向落点；河边俯视截图查水系/树冠层级
 ```
 
 - `tools/harness.mjs`：起 `server.js`（端口自选）+ 启动无头 Chrome/Edge（`--use-angle=swiftshader --enable-unsafe-swiftshader`）→ CDP 封装（`navigate / evalJS / shot / send`）；截图写到仓库根的 `.shots/`（已 gitignore），浏览器临时 profile 放系统临时目录。`crop.mjs`（裁剪放大某张图，`node tools/crop.mjs <png> x y w h scale outName`）、`png.cjs`（读 PNG 采样颜色）是截图辅助小工具。SwiftShader 下帧率低但功能完整。
@@ -117,4 +120,4 @@ node tools/t40_horizon_perf.mjs # 地平线平滑（__sil 单步变化）+ 低�
 
 ## 7. 版本记录
 
-版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕 → v2.0.4 太阳东升西落 → v2.0.5 音乐音量/飞鸟节奏 → v2.0.6 地平线平滑/性能 → v2.0.7 舒缓音乐）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。
+版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕 → v2.0.4 太阳东升西落 → v2.0.5 音乐音量/飞鸟节奏 → v2.0.6 地平线平滑/性能 → v2.0.7 舒缓音乐 → v2.0.8 俯视图修复）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。

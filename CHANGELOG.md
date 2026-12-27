@@ -3,6 +3,12 @@
 > 详细开发记录、架构、源码速查与踩坑见 [AGENTS.md](AGENTS.md)。
 > 每次改代码后同步三处版本号：`index.html` 的 `const VER`、`#ver`、`#veilVer`，以及 `package.json` 的 `version`。
 
+## v2.0.8（2026-12-27）
+
+- **俯视图河流盖住树木**：`drawTop()` 地面层原先按区块循环、每个区块内依次画水/路/树…，相邻区块里后画的河段会盖住前一区块伸过来的树冠。改为**按样式遍历全部可见区块**：先所有 `creek/river/road`，再统一 `shadow → trunk → cD → cM → cH → pD → pM → bush → rock → flower`。
+- **俯视图自动走时点地图不打断**：`topTap()` 补齐原版逻辑——点地面先 `if(sitting)standUp(); stopAuto(); tapTarget={…}`，自动走立刻停下并朝落点直线走；其余（键盘/摇杆/点选）不变。
+- 新增回归脚本 `tools/t41_top_fix.mjs`（俯视里按 F 自动走 → 点地图 → `auto=false` 且走向落点；河边大湖段俯视截图）。
+
 ## v2.0.7（2026-12-27）
 
 - **音乐改舒缓**：`musicUpdate` 节拍 .54s（夜里 .61s）→ **.84s（夜里 .98s）**，一小节 8 拍约 4.3s → **约 6.7s 才换和弦**；pad 由 triangle 主音改成**正弦长音**（.062 + 三角叠层 .032），起音由 ≤.55s 放慢到 **1.8~2.0s**（`softTone` 新增可选起音参数 `att`）；低音 .15/.105 → .11/.07 且起音更慢；琶音从「几乎每 2 拍一个 triangle(.1)」改成**每 4 拍最多一颗、72% 概率**的 sine 轻点缀（.05）。`musicRms` 实测 avg≈0.046、max≈0.09（原先更密且 max≈0.14）。
