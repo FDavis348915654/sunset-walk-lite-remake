@@ -5,6 +5,9 @@ node_modules/
 .shots/
 tools/extracted.js
 
+# 本地访问口令配置（含 scrypt 哈希与签名密钥，绝不进公开仓库；随部署上传）
+access.json
+
 # 系统 / 编辑器临时文件
 .DS_Store
 Thumbs.db

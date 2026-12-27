@@ -42,6 +42,17 @@ node server.js            # 或 npm start
 - 同一个链接 / 同一个房间的人会互相看见（小人、名字牌、坐姿、表情气泡）；左上角徽标显示在线人数。
 - `?room=房间名` 进自定义房间，默认 `lobby`；**单房间上限 60 人**，干净地回到"所有人都在同一个房间"的体验。
 - 纯静态托管（GitHub Pages 等）只能单机散步；联机需要运行 `server.js`。
+- 线上部署默认带**访问口令门**（见下）；本机直接跑想跳过口令门用 `ACCESS_OPEN=1 node server.js`。
+
+### 访问口令（输一次，设备长期免输入）
+
+线上实例由独立模块 [`access-gate/`](access-gate/README.md) 提供访问口令门（`server.js` 引入它，业务/游戏代码不用改）：未验证时任何页面只显示登录页；输入口令后服务端下发 **HttpOnly 长期 Cookie（365 天，剩余不足 300 天时活跃访问自动续期）**，同一台设备/浏览器之后长期免再输，换设备才需要再输一次；联机 `/ws` 同样校验这份 Cookie。
+
+- 口令配置在仓库根 `access.json`（scrypt 哈希 + HMAC 密钥；**已 `.gitignore`，不进 GitHub**，随部署上传服务端）。
+- 重设口令：`node access-gate/set-access.cjs`（随机生成强口令并打印）或 `node access-gate/set-access.cjs 你的口令`；不区分大小写，空格/连字符等符号可省略（如 `trptwk6ptwjtqcvb` 等价于 `TRPT-WK6P-TWJT-QCVB`）；会保留签名密钥，已登录设备不掉线；**改完需重新部署线上生效**。
+- 防爆破：同一客户端**连续输错 3 次锁定 5 分钟**（期间正确口令也要等解锁；按真实客户端 IP 计数，反代后不会互相误锁）。登录页只保留输入框与进入按钮，不展示任何口令规则/运维说明。
+- 实现机制、接入方式（原生 http / Express / WebSocket）、设计取舍与**移植到其它项目线上部署的步骤**见 [access-gate/README.md](access-gate/README.md)（同目录自带 `example-http.js` 示例与 `test.cjs` 自测）。
+- 本地开发 / 自测：`tools/harness.mjs` 起的服务默认 `ACCESS_OPEN=1` 跳过口令门；直接打开 `index.html`（`file://`）不经过 `server.js`，也不受口令影响。
 
 ### URL 参数（调试 / 分享特定时刻）
 
@@ -115,6 +126,7 @@ node server.js            # 或 npm start
 | 俯视 2.5D | 世界坐标 → 屏幕（上 = +z，纵向压扁 .62）；每 240×240 区块缓存 `Path2D`，整屏 `multiply` 环境光，再逐帧画结构物/人物；`topChunks` LRU 清理 |
 | 音频 | WebAudio 实时合成：四组七和弦色彩 pad + 低音 + 稀疏琶音点奏（舒缓版：约 0.84s 一拍、夜里更慢，长音缓慢起音）、风声、随离水距离变化的溪水声、白天偶尔鸟鸣、夜晚虫鸣、脚步声（路面/草地不同）、拾取/坐下音效；统一主音量 `.6` |
 | 联机 | 同源 `/ws?room=&sid=&name=`；`server.js` 手写 RFC6455（掩码校验、分片、16/64 位长度、ping/pong、20s 心跳清僵尸）；客户端 2.5s 应用层 ping、9s 无服务端消息主动重连、指数退避 + 抖动 |
+| 访问口令门 | `access-gate/` 独立模块（`server.js` 接入）：`access.json`（scrypt 校验 + HMAC 签名 Cookie `sw_access`，365 天、活跃自动续期）；未登录 GET 只回登录页、`/ws` 升级 401；连续错 3 次锁 5 分钟；详见 `access-gate/README.md` |
 | 自适应 | 触屏 `dpr=min(devicePixelRatio,1.5)`、桌面最高 2；帧时间持续 >23ms 自动降内部分辨率（`renderScale` 1→0.6，`?rs=1` 可锁定）；FOV：竖屏保持宽广水平视角，横屏/桌面按纵向视角约 63° 反推（上限约 112°） |
 
 ### 联机协议（JSON 文本帧）
@@ -142,7 +154,9 @@ node server.js            # 或 npm start
 ├── package.json
 ├── README.md / AGENTS.md / CHANGELOG.md / LICENSE（MIT）
 ├── docs/screenshots/   ← README 截图（无头截取）
-└── tools/              ← 无头 Chrome 自测脚本（harness + t14~t37；输出到 .shots/）
+├── access-gate/        ← 访问口令门（独立可移植目录：README / access-gate.js / set-access.cjs / example-http.js / test.cjs）
+├── access.json         ← 本地访问口令配置（.gitignore、不进仓库；access-gate/set-access.cjs 生成）
+└── tools/              ← 无头 Chrome 自测脚本（harness + t14~t42；输出到 .shots/）
 ```
 
 - **开发记录**：[AGENTS.md](AGENTS.md) —— 现状、源码速查表、踩坑清单（§4，改代码前必读）、测试方法、换机器继续开发步骤。

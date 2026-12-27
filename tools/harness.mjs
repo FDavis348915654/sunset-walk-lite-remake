@@ -30,8 +30,9 @@ function findBrowser() {
   throw new Error("未找到 Chrome/Edge/Chromium，请安装浏览器或设置环境变量 CHROME_PATH 指向可执行文件");
 }
 
-export async function startServer(port) {
-  const p = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
+export async function startServer(port, extraEnv = {}) {
+  // 自测默认 ACCESS_OPEN=1 跳过访问口令门；要测口令门就传 { ACCESS_OPEN: "" }（可再带 ACCESS_PASSWORD）
+  const p = spawn(process.execPath, ["server.js"], { cwd: ROOT, env: { ...process.env, ACCESS_OPEN: "1", PORT: String(port), ...extraEnv }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   p.stdout.on("data", d => { out += d; });
   p.stderr.on("data", d => { out += d; });

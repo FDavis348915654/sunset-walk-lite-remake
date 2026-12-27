@@ -13,6 +13,22 @@ const crypto = require("crypto");
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
+
+/* ---------------- 访问口令门 ----------------
+   实现全部在独立目录 access-gate/（零依赖、可整目录拷到别的项目；机制与移植说明见 access-gate/README.md）：
+     - 线上：读仓库根 access.json（{salt, hash, secret}；已 .gitignore 不进 GitHub，随部署上传；用 node access-gate/set-access.cjs 生成/修改）
+     - 本地/自测：ACCESS_OPEN=1 跳过口令门（tools/harness.mjs 默认设置）；ACCESS_PASSWORD=明文 仅测试用
+     - 页面标题/文案在下面 GATE 选项里；/ws 升级在 server.on("upgrade") 里再校验一次 Cookie。 */
+const { createAccessGate } = require(path.join(__dirname, "access-gate", "access-gate.js"));
+const GATE = createAccessGate({
+  configPath: path.join(ROOT, "access.json"),
+  page: {
+    title: "走到日落 · 请输入访问口令",
+    h1: "走到日落 · 重制版",
+    intro: "这个站点需要访问口令。输入一次后，这台设备会记住（一年内免再输入，常用会自动续期）。"
+  }
+});
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -34,9 +50,12 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (u.pathname === "/favicon.ico") { res.writeHead(204); res.end(); return; }
+  // 访问口令门（access-gate/）：POST /__auth、未登录只返回登录页（GET 200 / 其它 401）、快到期自动续 Cookie
+  if (GATE.intercept(req, res, u)) return;
   let p = u.pathname;
   try { p = decodeURIComponent(p); } catch (e) { res.writeHead(400); res.end(); return; }
   if (p === "/") p = "/index.html";
+  if (GATE.isHiddenPath(p)) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }); res.end("not found"); return; }
   const file = path.normalize(path.join(ROOT, p));
   if (file !== ROOT && !file.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
@@ -179,6 +198,7 @@ server.on("upgrade", (req, socket, head) => {
   let u;
   try { u = new URL(req.url, "http://localhost"); } catch (e) { socket.destroy(); return; }
   if (u.pathname !== "/ws") { socket.destroy(); return; }
+  if (!GATE.verify(req)) { GATE.writeUpgrade401(socket); return; }
   const key = req.headers["sec-websocket-key"];
   if (!key) { socket.destroy(); return; }
 
@@ -289,5 +309,5 @@ setInterval(() => {
 }, PING_MS).unref?.();
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("sunset-walk-lite-remake listening on http://127.0.0.1:" + PORT);
+  console.log("sunset-walk-lite-remake listening on http://127.0.0.1:" + PORT + " [access gate: " + GATE.note + "]");
 });

@@ -1,6 +1,6 @@
 {
   "name": "sunset-walk-lite-remake",
-  "version": "2.0.8",
+  "version": "2.0.13",
   "private": true,
   "description": "走到日落 · 重制版 —— 单文件第一人称散步模拟器（Canvas 2D + 自研 WebGL 深度层 + WebAudio 实时合成 + 同源 WebSocket 联机）",
   "main": "server.js",

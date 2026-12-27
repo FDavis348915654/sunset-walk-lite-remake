@@ -1,11 +1,11 @@
 # 开发记录 / AI 协作说明（走到日落 · 重制版 · sunset-walk-lite-remake）
 
 > 给下一个接手的人或 AI：先读 `README.md`，再读本文件。本文件是工程的**开发记录**：结构、约定、源码速查、踩过的坑、自测方法、已知限制与版本历史。
-> 记录重制版（v2.0.8）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+> 记录重制版（v2.0.13）的现状与经验；版本变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 0. 现状
 
-- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.6**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15；v2.0.4 太阳东升西落、方位角随时刻变化，§4.16；v2.0.5 背景音乐音量与飞鸟节奏，§4.17/§4.18；v2.0.6 地平线平滑与雾气带、遮挡缓存与自适应分辨率，§4.19/§4.20；v2.0.7 音乐改舒缓，§4.21；v2.0.8 俯视图水系层级与点击打断自动走，§4.22/§4.23）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）。
+- 工程名 **sunset-walk-lite-remake**，版本 **v2.0.6**（v2.0.1 修联机小人坐姿腿部坐标，§4.13；v2.0.2 自动走方向跟随朝向，§4.14；v2.0.3 路灯加色光晕由紫色改回暖黄，§4.15；v2.0.4 太阳东升西落、方位角随时刻变化，§4.16；v2.0.5 背景音乐音量与飞鸟节奏，§4.17/§4.18；v2.0.6 地平线平滑与雾气带、遮挡缓存与自适应分辨率，§4.19/§4.20；v2.0.7 音乐改舒缓，§4.21；v2.0.8 俯视图水系层级与点击打断自动走，§4.22/§4.23；v2.0.9 线上访问口令门，§4.24；v2.0.10 口令归一化忽略连字符/符号，§4.25；v2.0.11 输错 3 次锁 5 分钟 + 按真实客户端 IP 计数，§4.26；v2.0.12 登录页去掉说明文字，§4.27；v2.0.13 口令门抽成独立可移植目录 `access-gate/`，§4.28）。单文件前端 `index.html`（约 2900 行 / 162 KB，无外部依赖、除一行上线统计脚本外无网络资源请求）+ 零依赖 Node 服务 `server.js`（静态文件 + 手写 RFC6455 WebSocket 房间广播）+ 独立目录 `access-gate/`（访问口令门，零依赖，可整目录移植）。
 - 前作（作者自己的旧作）：[sunset-walk-lite](https://github.com/FDavis348915654/sunset-walk-lite)（v1.6.3）—— 同主题（第一人称林间散步到日落）、同技术路线（Canvas 2D 背景 + 自研 WebGL 深度层）重制，代码全部重写并有画面/玩法/联机升级。
 - 直接双击 `index.html` 为单机模式；`node server.js` 后访问 `http://127.0.0.1:3000` 可联机。
 - 线上演示（作者部署的 WorkBuddy Node 托管实例）：https://sunset-walk-remake.app.workbuddy.host/?sharecode=WHZOP6YKOI
@@ -25,13 +25,15 @@
 ├── LICENSE             ← MIT 开源协议（Copyright (c) 2026 Davis）
 ├── .gitignore          ← 忽略自测产物 .shots/、tools/extracted.js、本地工具链数据等
 ├── docs/screenshots/   ← README 用截图（由 tools 无头截取）
+├── access-gate/         ← 访问口令门独立目录（README 机制/接入/移植 + access-gate.js + set-access.cjs + example-http.js + test.cjs；server.js 直接 require 它）
 ├── tools/              ← 无头 Chrome 自测脚本（harness + 回归用例；运行时输出到 .shots/）
 └── .workbuddy/         ← 本地工具链内部数据（会话记忆、截图缓存等，已 gitignore，不入库）
 ```
 
 ## 2. 约定
 
-- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.8"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
+- **访问口令门（`access-gate/`）**：实现全在 `access-gate/access-gate.js`（`server.js` 只 require 并调 `GATE.intercept / GATE.isHiddenPath / GATE.verify / GATE.writeUpgrade401 / GATE.note`；改门只改这个目录，不要往 `server.js` 里写回逻辑）。线上配置在根 `access.json`（已 `.gitignore`，不进公开仓库、随部署上传）；重设口令 `node access-gate/set-access.cjs [口令]`（归一化为只留字母数字并转大写：不区分大小写，空格/连字符/符号可省略；连续输错 3 次锁 5 分钟，按 X-Forwarded-For 最左侧客户端计数；保留 secret → 已登录设备不掉线；改完需重新部署线上）；机制与移植说明见 `access-gate/README.md`。本地/自测：harness 起的服务默认 `ACCESS_OPEN=1` 跳过口令门；直接 `node server.js` 不设 ACCESS_OPEN 时会要求口令。
+- **改代码同步版本号**：`index.html` 顶部 `const VER="v2.0.12"`、`#ver` 里的静态文本、`#veilVer` 里的静态文本（启动时由 `VER` 写入），以及 `package.json` 的 `"version"`；并在 `CHANGELOG.md` 记一条。改一次 +0.0.1。
 - 单文件、零外部素材、零构建；不要引入第三方库或外链资源（联机只走同源 WebSocket）。唯一例外：`index.html` `<head>` 里那一行异步访问统计脚本（`@tencent-ai/workbuddy-analytics`，上线统计用，勿删勿改；在自己环境不需要可删，不影响功能）。
 - 代码风格：ES2015+（const/let/箭头/模板字符串/Map/Set/Path2D），无框架无 TS；尽量扁平控制流；`node --check` 必须过。
 - 回复用中文；改完跑一次自测（见 §5）。
@@ -52,6 +54,7 @@
 | 俯视 2.5D | `TOP_STYLES / buildTopChunk / getTopChunk / topPerson / drawTop / topTap / topK / topCenter` |
 | 交互 | `update / benchSeat / standUp / doInteract / toggleAuto / autoWalkDot / autoWalkDir / stopAuto / toggleView / togglePause / toggleFast / toggleSound / toggleEmotePanel / snap / snapNow / startGame` |
 | 联机 | `netStart / netUpdate / netKick / netLeave / addPeer / sendEmote / drawNetBadge` |
+| 访问口令门（`access-gate/access-gate.js`） | `createAccessGate()` → `normPw / checkPw / signExp / makeToken / cookieHeader / tokenInfo / loginPage / clientIp / authFail / authLocked / intercept / createMiddleware / isHiddenPath / verify / writeUpgrade401`；`access-gate/set-access.cjs` 生成 access.json；说明见 `access-gate/README.md`；`server.js` 里只用 `GATE.intercept / GATE.isHiddenPath / GATE.verify / GATE.writeUpgrade401 / GATE.note` |
 | 主循环/钩子 | `draw / loop / window.__*` |
 
 ## 4. 踩过的坑（务必看）
@@ -76,6 +79,11 @@
 21. **音乐要舒缓别急促**：v2.0.5 音量提上来了但节奏还是 .54s/拍、几乎每 2 拍一个 triangle 琶音（.1），听感偏蹦。v2.0.7 重排 `musicUpdate`：`beat=.84+night*.14`、8 拍一小节（约 6.7s 换和弦）；pad 改 sine 长音 .062 + triangle 叠层 .032（`softTone(f,dur,vol,at,type,bus,att)` 新增自定义起音，pad 1.8~2.0s）；低音 .11/.07（起音 1.0~1.2s）；琶音只在 `s%4===2` 且 72% 概率落一个 .05 sine（高八度点缀 .016 概率 22%）。改完跑 `tools/t39_audio_music.mjs`（v2.0.7 实测 avg≈0.046、max≈0.09）。
 22. **俯视图河流盖住树**：`drawTop()` 地面层原先是「区块外层、样式内层」的循环，同一区块内水在树前，但一块块的画法会让后画区块的河段盖住先画区块伸过来的树冠。v2.0.8 改为**样式外层、遍历全部可见区块内层**（先所有区块的 creek/river/road，再统一 shadow→trunk→cD/cM/cH→pD/pM→bush/rock/flower）；记住：跨区块重叠的图层必须全局按样式画，别按区块画。
 23. **俯视自动走时点地图要能打断**：原版 `topTap()` 是 `if(sitting)standUp(); stopAuto(); tapTarget={…}`，v2.0.8 补齐；否则 `update()` 里 `if(autoWalk){…}` 分支优先于 `tapTarget`，点了地图也被自动走无视。改完跑 `tools/t41_top_fix.mjs`。
+24. **线上访问口令门（输一次长期免输入）**：v2.0.9 起有口令门（v2.0.13 起抽到独立模块 `access-gate/`，`server.js` require 它），配置在根 `access.json`（`salt` + `scrypt(规范化口令)` 哈希 + `secret`，已 `.gitignore`，不进公开仓库；随部署上传；`access-gate/set-access.cjs` 生成/重设，保留 secret 所以老设备 Cookie 不失效）。未登录 GET 一律只回登录页且 HTTP 200（别回 401，否则托管平台探活/健康检查会判挂）；`/__auth` POST 校验通过发 `sw_access=exp.HMAC(secret,"sw1|"+exp)`（HttpOnly、SameSite=Lax、365 天；剩余 <300 天访问自动续期）；`/ws` 升级也要校验 Cookie（401），否则联机可绕过；登录页表单 action 要拼上当前 `?sharecode=`，否则平台边缘可能拦 POST；密码/secret 绝不能硬编码进仓库（公开仓库可被伪造 Cookie）。测试：harness 的 `startServer(port,{ACCESS_OPEN:"",ACCESS_PASSWORD:"xxx"})`；改 `server.js` 时注意模板字符串里的 `\r\n` 别被展开成真实换行（node --check 会抓到）。改完跑 `tools/t42_access_gate.mjs`。
+25. **口令归一化要忽略连字符/符号**：`set-access.cjs` 随机口令带连字符（`XXXX-XXXX-XXXX-XXXX`），v2.0.9 的 `normPw` 只去空白，用户省略连字符输入就永远对不上（登录页/文档还写着「忽略空格」，容易误导成符号也能省）。v2.0.10 起 `server.js normPw` 与 `set-access.cjs norm` 统一为 `NFKC → 仅保留 [0-9A-Za-z] → toUpperCase()`（全角也能认）；改归一化规则后必须用同一口令重跑 `node access-gate/set-access.cjs <口令>` 重建哈希（secret 保留），否则老哈希失效全站进不去。
+26. **登录失败锁定要按真实客户端 IP**：v2.0.11 起连续输错 3 次锁 5 分钟（`AUTH_MAX_FAIL=3`、`AUTH_LOCK_MS=300000`，第 3 次即锁，期间正确口令也 429+Retry-After，显示剩余分钟）。`clientIp()` 取 `X-Forwarded-For` **最左侧**（`split(",")[0]`）：WorkBuddy 线上实测链是 `119.x（客户端）, 119.x, 43/101/140.x（边缘）, 10.137.x（内网）`，后两跳每请求都变 ⇒ 用 `pop()` 末位每次换桶、3 次锁定永远不触发（v2.0.11 初版踩过，线上实测 4 次仍 303 才发现）；也不能直接用 `x-real-ip`（是 10.137.x 内网且会变）。代价：伪造 XFF 前缀可绕过限速，仅防误输用。移植到别的平台先打日志看 XFF 实际格式再决定取哪一段。计数在内存（重启/部署清零，多实例不共享）。改完跑 `tools/t42_access_gate.mjs`。
+27. **登录页别写规则说明**：v2.0.12 删掉了按钮下方的 `.tip`（曾写「不分大小写、连字符可省略+示例、错 3 次锁 5 分钟、set-access.cjs 重设」）——公开页面上暴露口令格式与运维命令既无用又多余；规则只留在文档里，页面只保留「需要访问口令」+ 输入框 + 按钮，错误仍只回「口令不对」/「约 N 分钟后再试」。
+28. **口令门是独立可移植模块 `access-gate/`**（v2.0.13）：逻辑只在 `access-gate/access-gate.js`（`createAccessGate()`），`server.js` 顶部 `require` 并在 4 个点接入（`GATE.intercept` / `GATE.isHiddenPath` / `GATE.verify`+`writeUpgrade401` / 启动日志 `GATE.note`）；`set-access.cjs`、`example-http.js`、`test.cjs`、`README.md` 都在这个目录里，移植其它项目整目录拷走即可。改门只改这个目录，然后跑 `node access-gate/test.cjs` 和 `node tools/t42_access_gate.mjs` 两层回归。行为等价注意点：登录页 `action` 现在保留当前查询串（`u.search`）而不是只拼 sharecode；`/health` 在 `server.js` 里先处理（`GATE.intercept` 内部也放行 healthPath）；`/favicon.ico` 仍在门前 204。
 18. **飞鸟太急促**：`BIRDS` 的 `sp` 原为 `.028~.058 rad/s`（约 1.5~3 分钟绕一圈），扇翅 `anim*6.5`，观感像赶路。v2.0.5 改为 `sp=.012~.024`、扇翅 `anim*4`；以后调鸟群记得看 `drawBirds()` 里这两处。
 19. **远处地平线随走动“乱跳”**：`computeSil()` 原先每累计移动 4.2 就把天际线整条重算并直接覆盖 `silRel`，地面渐变锚点 `yTop` 也跟着跳，看起来前景/地平线一段段抽动。v2.0.6 把**目标轮廓** `silTgt` 与**显示轮廓** `silRel` 分开：目标仍按阈值重算，显示值每帧 `1-exp(-df*12)` 向目标逼近（>90px 的大跳如传送直接对齐）；`drawFog()` 同时把地平线雾带加厚到地平线以下 8.5%~13% 并混一点地形绿，把远处交界柔化。改动后跑 `tools/t40_horizon_perf.mjs`（看 `__sil()` 单步变化）。
 20. **性能热点与自适应分辨率**：每帧 `drawObjectsGL` 会对每个物件调 `terrainOcc`（3~9 次 `groundH`），曾是最大 CPU 开销；v2.0.6 起静态物件统一走 `occCached(o)`（镜头平移 >8 或眼高变 >12 才重算），`terrainOcc` 采样数也收紧（细 7 次 /130→/170、粗 5 次 /240→/300）。另加 `renderScale` 自适应：`adaptQuality()` 用 EMA 帧时间，>23ms 降一档（-0.12 至 0.6）、恢复后 +0.1 回 1，降档后调 `resize()` 重建两块画布；`?rs=1` 可锁定 1（截图测试必须带，否则无头低帧率会降档出糊图），`__walk().rs` 可读当前档位。
@@ -104,6 +112,8 @@ node tools/t38_sun_arc.mjs    # 太阳轨迹：日出/正午/日落方位、朝�
 node tools/t39_audio_music.mjs # 背景音乐电平：读 __audio().musicRms、静音开关
 node tools/t40_horizon_perf.mjs # 地平线平滑（__sil 单步变化）+ 低帧率下 renderScale 自动降档
 node tools/t41_top_fix.mjs     # 俯视：自动走中点地图应停并走向落点；河边俯视截图查水系/树冠层级
+node access-gate/test.cjs       # 口令门模块自测（独立目录，19 项：示例服务/会话/锁定/WS 握手）
+node tools/t42_access_gate.mjs  # 访问口令门：未登录仅登录页/WS 401、错口令 401、连续 3 次错锁 5 分钟（429）、正确口令 303+Cookie、带 Cookie 进游戏、篡改回登录页
 ```
 
 - `tools/harness.mjs`：起 `server.js`（端口自选）+ 启动无头 Chrome/Edge（`--use-angle=swiftshader --enable-unsafe-swiftshader`）→ CDP 封装（`navigate / evalJS / shot / send`）；截图写到仓库根的 `.shots/`（已 gitignore），浏览器临时 profile 放系统临时目录。`crop.mjs`（裁剪放大某张图，`node tools/crop.mjs <png> x y w h scale outName`）、`png.cjs`（读 PNG 采样颜色）是截图辅助小工具。SwiftShader 下帧率低但功能完整。
@@ -120,4 +130,4 @@ node tools/t41_top_fix.mjs     # 俯视：自动走中点地图应停并走向�
 
 ## 7. 版本记录
 
-版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕 → v2.0.4 太阳东升西落 → v2.0.5 音乐音量/飞鸟节奏 → v2.0.6 地平线平滑/性能 → v2.0.7 舒缓音乐 → v2.0.8 俯视图修复）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。
+版本变更明细以 [CHANGELOG.md](CHANGELOG.md) 为准（v2.0.0 初版 → v2.0.1 坐姿 → v2.0.2 自动走方向 → v2.0.3 路灯光晕 → v2.0.4 太阳东升西落 → v2.0.5 音乐音量/飞鸟节奏 → v2.0.6 地平线平滑/性能 → v2.0.7 舒缓音乐 → v2.0.8 俯视图修复 → v2.0.9 访问口令门 → v2.0.10 口令归一化 → v2.0.11 失败 3 次锁 5 分钟 → v2.0.12 登录页精简 → v2.0.13 口令门独立目录）。新增改动请：改代码 → 升版本号（§2）→ 在 CHANGELOG.md 顶部加一节 → 重跑 §5。
