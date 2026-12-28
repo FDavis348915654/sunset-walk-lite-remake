@@ -3,6 +3,11 @@
 > 详细开发记录、架构、源码速查与踩坑见 [AGENTS.md](AGENTS.md)。
 > 每次改代码后同步三处版本号：`index.html` 的 `const VER`、`#ver`、`#veilVer`，以及 `package.json` 的 `version`。
 
+## v2.0.15（2026-12-28）
+
+- **关声音时「啪」一声刺耳爆音**：`toggleSound()` 原先直接把 `master.gain.value` 从 `.6` 设成 `0`（瞬间截断波形 → 阶跃产生宽频爆音）。新增 `fadeMaster(vol, fade)`：用 `cancelAndHoldAtTime(now)` 从当前实际音量起坡 → `linearRampToValueAtTime(target, now + 0.15)`，淡出/淡入 0.15s；淡出结束后再清一次到 0。连点/中途反向切换都从当前中间值平滑续坡，不会跳变或卡住；`AC.resume()` 仍在解除静音时调用。
+- 新增回归脚本 `tools/t43_sound_fade.mjs`（采样开关过程中 `master` 中间值应有渐变、终值 0 / 0.6、快速连点回 0.6）。
+
 ## v2.0.14（2026-12-27）
 
 - **本项目线上关闭访问口令门**（Davis：目前部署不需要密码，直接进游戏）：`access-gate.js` 新增配置项 `enabled`（默认 `true`；设 `false` 时完全不读配置文件、直接放行，启动 note 为 `off (disabled)`）；`server.js` 传 `enabled: process.env.ACCESS_GATE === "1"` → **默认关闭**，以后要启用用 `ACCESS_GATE=1 node server.js`（并放回 `access.json`）即可，不必改代码。
